@@ -1,0 +1,22 @@
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+  email: z
+    .string()
+    .min(1, 'Email is required')
+    .email('Invalid email format')
+    .toLowerCase(),
+  password: z
+    .string()
+    .min(1, 'Password is required')
+    .min(6, 'Password must be at least 6 characters'),
+  activationKey: z
+    .string()
+    .min(1, 'Activation key is required')
+    .regex(
+      /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/,
+      'Invalid activation key format (e.g., XXXX-XXXX-XXXX)'
+    ),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
