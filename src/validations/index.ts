@@ -5,4 +5,5 @@ export * from './employeesSchema';
 export * from './billingSchema';
 export * from './inventorySchema';
 export * from './expensesSchema';
+export * from './incomeSchema';
 export * from './settingsSchema';

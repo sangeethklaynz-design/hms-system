@@ -4,6 +4,8 @@ import {
   Receipt, CheckCircle2, Clock, CreditCard, Banknote, Landmark, Search, X, Percent, ChevronDown, Eye, Edit2, Trash2, Plus, AlertTriangle
 } from "lucide-react";
 import { fmtCurrency } from "../data/mockData";
+import { DateFilter } from "./DateFilter";
+import { ActionMenu } from "./ActionMenu";
 
 const paymentIcons = { card: CreditCard, cash: Banknote, bank: Landmark };
 const paymentLabels = { card: "Card", cash: "Cash", bank: "Bank Transfer" };
@@ -17,6 +19,9 @@ export function Billing() {
   const { invoiceList, setInvoiceList, triggerToast } = useOutletContext();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [filterDate, setFilterDate] = useState("");
+  const [activeMenuId, setActiveMenuId] = useState(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   
   // Modals state
   const [viewInvoice, setViewInvoice] = useState(null);
@@ -36,8 +41,18 @@ export function Billing() {
     const matchSearch = 
       inv.id.toLowerCase().includes(search.toLowerCase()) || 
       (inv.customerName ?? "").toLowerCase().includes(search.toLowerCase()) || 
-      (inv.roomName ?? "").toLowerCase().includes(search.toLowerCase());
-    return matchStatus && matchSearch;
+      (inv.roomName ?? "").toLowerCase().includes(search.toLowerCase()) ||
+      (inv.bookedBy ?? "").toLowerCase().includes(search.toLowerCase());
+    
+    let matchDate = true;
+    if (filterDate) {
+      const invDate = new Date(inv.createdAt);
+      const filterD = new Date(filterDate);
+      matchDate = invDate.getFullYear() === filterD.getFullYear() &&
+                  invDate.getMonth() === filterD.getMonth() &&
+                  invDate.getDate() === filterD.getDate();
+    }
+    return matchStatus && matchSearch && matchDate;
   });
 
   const totalRevenue = invoiceList.filter((i) => i.paymentStatus === "paid").reduce((s, i) => s + i.total, 0);
@@ -117,14 +132,11 @@ export function Billing() {
       {/* KPI Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
-          { label: "Total Sales (Paid)", value: fmtCurrency(totalRevenue), icon: Receipt, iconBg: "from-amber-500 to-orange-500", valColor: "text-gray-800" },
-          { label: "Outstanding (Unpaid)", value: fmtCurrency(unpaidAmt), icon: Clock, iconBg: "from-red-500 to-rose-500", valColor: "text-rose-500" },
-          { label: "Total Invoices", value: invoiceList.length, icon: CheckCircle2, iconBg: "from-blue-500 to-indigo-500", valColor: "text-gray-800" },
+          { label: "Total Sales (Paid)", value: fmtCurrency(totalRevenue), valColor: "text-gray-800" },
+          { label: "Outstanding (Unpaid)", value: fmtCurrency(unpaidAmt), valColor: "text-rose-500" },
+          { label: "Total Invoices", value: invoiceList.length, valColor: "text-gray-800" },
         ].map((s) => (
           <div key={s.label} className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-            <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${s.iconBg} flex items-center justify-center shrink-0`}>
-              <s.icon size={15} className="text-white" />
-            </div>
             <div>
               <p className={`text-base font-semibold ${s.valColor}`}>{s.value}</p>
               <p className="text-[10px] text-gray-400">{s.label}</p>
@@ -168,6 +180,9 @@ export function Billing() {
               <ChevronDown size={10} />
             </div>
           </div>
+
+          {/* Date Filter */}
+          <DateFilter value={filterDate} onChange={setFilterDate} />
         </div>
       </div>
 
@@ -181,16 +196,17 @@ export function Billing() {
                 <th className="py-3 px-4 text-center">Booking ID</th>
                 <th className="py-3 px-4 text-center">Guest Name</th>
                 <th className="py-3 px-4 text-center">Room</th>
+                <th className="py-3 px-4 text-center">Booked By</th>
                 <th className="py-3 px-4 text-center">Total Amount</th>
                 <th className="py-3 px-4 text-center">Date</th>
                 <th className="py-3 px-4 text-center">Payment Method</th>
-                <th className="py-3 px-4 text-center"></th>
+                <th className="py-3 px-4 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 text-gray-700 font-medium text-center">
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-10 text-center text-gray-400 font-semibold">No invoices found</td>
+                  <td colSpan="9" className="py-10 text-center text-gray-400 font-semibold">No invoices found</td>
                 </tr>
               ) : (
                 filteredInvoices.map((inv) => {
@@ -211,6 +227,7 @@ export function Billing() {
                       <td className="py-3.5 px-4 text-gray-400 text-center">{inv.bookingId || "—"}</td>
                       <td className="py-3.5 px-4 text-center">{inv.customerName}</td>
                       <td className="py-3.5 px-4 font-bold text-gray-800 text-center">{inv.roomName || "—"}</td>
+                      <td className="py-3.5 px-4 text-gray-600 text-center">{inv.bookedBy || "—"}</td>
                       <td className="py-3.5 px-4 font-bold text-center">{fmtCurrency(inv.total)}</td>
                       <td className="py-3.5 px-4 text-gray-400 text-center">{new Date(inv.createdAt).toLocaleDateString()}</td>
                       <td className="py-3.5 px-4 text-center">
@@ -219,13 +236,22 @@ export function Billing() {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <button 
-                          onClick={() => setViewInvoice(inv)}
-                          className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-colors cursor-pointer"
-                          title="View bill breakdown details"
-                        >
-                          <Eye size={13} />
-                        </button>
+                        <ActionMenu
+                          open={activeMenuId === inv.id}
+                          position={menuPosition}
+                          onClose={() => setActiveMenuId(null)}
+                          onToggle={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setMenuPosition({
+                              top: rect.top + rect.height / 2,
+                              left: rect.left,
+                            });
+                            setActiveMenuId(activeMenuId === inv.id ? null : inv.id);
+                          }}
+                          onView={() => setViewInvoice(inv)}
+                          onEdit={() => handleOpenEdit(inv)}
+                        />
                       </td>
                     </tr>
                   );
@@ -235,25 +261,28 @@ export function Billing() {
           </table>
         </div>
       </div>
-
       {/* Invoice Details / Bill Breakdown Modal Overlay */}
       {viewInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/40 animate-fade-in" onClick={() => setViewInvoice(null)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-md transform transition-all duration-300 scale-100 animate-slide-up text-gray-700">
-            <div className="flex justify-between items-center mb-5 border-b border-gray-50 pb-3">
-              <div>
-                <h3 className="text-gray-900 text-sm font-semibold tracking-wide">Invoice Bill Breakdown</h3>
-                <p className="text-[10px] text-gray-400 mt-0.5 font-sans">Invoice No: {viewInvoice.id}</p>
-              </div>
-              <button onClick={() => setViewInvoice(null)} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
-                <X size={16} />
-              </button>
-            </div>
+          <div className="bg-white border border-gray-150 rounded-[28px] shadow-2xl relative z-10 w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden text-gray-700 animate-slide-up pb-5">
+            {/* Header X Close Button */}
+            <button 
+              onClick={() => setViewInvoice(null)} 
+              className="absolute right-6 top-6 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
 
-            <div className="space-y-4">
+            <div className="p-6 overflow-y-auto space-y-5 flex-1 pb-4">
+{/* Title & Subtitle */}
+              <div className="text-center">
+                <h3 className="text-gray-900 text-base sm:text-lg font-bold tracking-tight">Invoice Bill Breakdown</h3>
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-1">Invoice No: {viewInvoice.id}</p>
+              </div>
+
               {/* Guest & Room Grid */}
-              <div className="grid grid-cols-2 gap-4 bg-gray-50/50 border border-gray-100 rounded-2xl p-4 text-xs font-medium">
+              <div className="grid grid-cols-2 gap-4 bg-gray-50/50 border border-gray-100 rounded-2xl p-4 text-xs font-semibold">
                 <div>
                   <p className="text-[9px] text-gray-400 uppercase tracking-wider font-bold">Guest Name</p>
                   <p className="text-gray-900 mt-1 font-bold">{viewInvoice.customerName}</p>
@@ -264,18 +293,22 @@ export function Billing() {
                 </div>
                 <div className="border-t border-gray-200/50 pt-2.5">
                   <p className="text-[9px] text-gray-400 uppercase tracking-wider font-bold">Booking ID</p>
-                  <p className="text-gray-700 mt-1 font-sans font-semibold">{viewInvoice.bookingId || "—"}</p>
+                  <p className="text-gray-700 mt-1 font-sans font-bold">{viewInvoice.bookingId || "—"}</p>
                 </div>
                 <div className="border-t border-gray-200/50 pt-2.5">
                   <p className="text-[9px] text-gray-400 uppercase tracking-wider font-bold">Invoice Date</p>
-                  <p className="text-gray-755 mt-1 font-sans font-semibold">{new Date(viewInvoice.createdAt).toLocaleDateString()}</p>
+                  <p className="text-gray-700 mt-1 font-sans font-bold">{new Date(viewInvoice.createdAt).toLocaleDateString()}</p>
+                </div>
+                <div className="border-t border-gray-200/50 pt-2.5 col-span-2">
+                  <p className="text-[9px] text-gray-400 uppercase tracking-wider font-bold">Booked By</p>
+                  <p className="text-gray-700 mt-1 font-bold">{viewInvoice.bookedBy || "—"}</p>
                 </div>
               </div>
 
               {/* Items Breakdown list */}
               <div className="space-y-1.5">
-                <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider">Charged Items</span>
-                <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-3 max-h-56 overflow-y-auto">
+                <span className="text-[9px] text-gray-450 font-bold uppercase tracking-wider block">Charged Items</span>
+                <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm space-y-3 max-h-52 overflow-y-auto">
                   {viewInvoice.items.map((item, i) => (
                     <div key={i} className="flex justify-between items-center text-xs text-gray-600 font-medium">
                       <span>
@@ -308,25 +341,11 @@ export function Billing() {
                 </div>
               </div>
 
-              <div className="border-t border-gray-50 pt-4 mt-4 flex gap-2 justify-end">
-                <button
-                  type="button"
-                  onClick={() => handleDeleteInvoice(viewInvoice)}
-                  className="bg-red-50 hover:bg-red-100 text-red-655 border border-red-100 font-bold px-5 py-2 rounded-full text-xs flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Trash2 size={12} /> Delete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(viewInvoice)}
-                  className="bg-purple-50 hover:bg-purple-100 text-purple-655 border border-purple-100 font-bold px-5 py-2 rounded-full text-xs flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Edit2 size={12} /> Edit
-                </button>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setViewInvoice(null)}
-                  className="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-2 rounded-full text-xs transition-colors shadow-md shadow-blue-500/10 cursor-pointer"
+                  className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-purple-600/10 cursor-pointer text-center"
                 >
                   Close
                 </button>
@@ -340,18 +359,23 @@ export function Billing() {
       {editInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/40 animate-fade-in" onClick={() => setEditInvoice(null)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-lg transform transition-all duration-300 scale-100 animate-slide-up text-gray-700">
-            <div className="flex justify-between items-center mb-4 border-b border-gray-50 pb-3">
-              <div>
-                <h3 className="text-gray-900 text-sm font-semibold tracking-wide">Edit Invoice</h3>
-                <p className="text-[10px] text-gray-400 mt-0.5 font-sans">Invoice ID: {editInvoice.id}</p>
-              </div>
-              <button onClick={() => setEditInvoice(null)} className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer">
-                <X size={16} />
-              </button>
-            </div>
+          <div className="bg-white border border-gray-150 rounded-[28px] shadow-2xl relative z-10 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden text-gray-700 animate-slide-up pb-5">
+            {/* Header X Close Button */}
+            <button 
+              onClick={() => setEditInvoice(null)} 
+              className="absolute right-6 top-6 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="p-6 overflow-y-auto space-y-4 flex-1 pb-4">
+{/* Title & Subtitle */}
+              <div className="text-center">
+                <h3 className="text-gray-900 text-base sm:text-lg font-bold tracking-tight">Edit Invoice</h3>
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-1">Invoice ID: {editInvoice.id}</p>
+              </div>
+
+              <form onSubmit={handleSaveEdit} className="space-y-4">
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1 font-bold">Guest Name</label>
@@ -456,7 +480,7 @@ export function Billing() {
               </div>
 
               <div>
-                <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1 font-bold">Discount Amount (Rs.)</label>
+                <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1 font-bold">Discount Amount (LKR)</label>
                 <input
                   type="number"
                   value={editDiscount}
@@ -466,22 +490,23 @@ export function Billing() {
                 />
               </div>
 
-              <div className="border-t border-gray-50 pt-4 flex gap-2 justify-end">
+              <div className="border-t border-gray-50 pt-4 flex gap-3 justify-end">
                 <button
                   type="button"
                   onClick={() => setEditInvoice(null)}
-                  className="px-4 py-2 text-xs text-gray-500 hover:text-gray-800 rounded-xl font-semibold cursor-pointer"
+                  className="px-5 py-2.5 bg-gray-100 hover:bg-gray-150 text-gray-600 rounded-xl text-xs font-bold transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="bg-blue-500 hover:bg-blue-600 text-white font-medium text-xs px-5 py-2 rounded-xl shadow-md shadow-blue-500/10 hover:shadow-blue-500/20 transition-all cursor-pointer"
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-6 py-2.5 rounded-xl shadow-md shadow-purple-600/10 transition-all cursor-pointer"
                 >
                   Save Changes
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
@@ -490,39 +515,52 @@ export function Billing() {
       {invoiceToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/40 animate-fade-in" onClick={() => setInvoiceToDelete(null)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-sm text-gray-700 transform transition-all duration-300 scale-100 animate-slide-up text-center">
-            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle size={24} />
-            </div>
-            <div>
-              <h3 className="text-gray-900 text-sm font-bold">Delete Invoice</h3>
-              <p className="text-[10px] text-gray-400 mt-0.5">Warning Action Confirmation</p>
-            </div>
+          <div className="bg-white border border-gray-150 rounded-[28px] shadow-2xl relative z-10 w-full max-w-sm flex flex-col overflow-hidden text-gray-700 animate-slide-up pb-5">
+            {/* Header X Close Button */}
+            <button 
+              onClick={() => setInvoiceToDelete(null)} 
+              className="absolute right-6 top-6 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
 
-            <p className="text-xs text-gray-605 leading-relaxed my-5 font-semibold">
-              Are you sure you want to delete invoice <span className="font-bold text-gray-900">{invoiceToDelete.id}</span>? 
-              This will permanently remove the invoice and details from active records. This action cannot be undone.
-            </p>
+            <div className="p-6 text-center space-y-4 flex-1 pb-4">
+              {/* Header Icon Block */}
+              <div className="w-14 h-14 rounded-2xl bg-red-50/70 border border-red-100/30 flex items-center justify-center mx-auto mb-3 shadow-inner text-red-500">
+                <AlertTriangle size={22} />
+              </div>
 
-            <div className="flex gap-3 border-t border-gray-50 pt-4 mt-5">
-              <button 
-                type="button" 
-                onClick={() => setInvoiceToDelete(null)}
-                className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-550 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button 
-                type="button"
-                onClick={() => {
-                  setInvoiceList(prev => prev.filter(i => i.id !== invoiceToDelete.id));
-                  triggerToast("booking", "Invoice Deleted", `Bill ${invoiceToDelete.id} has been deleted.`);
-                  setInvoiceToDelete(null);
-                }}
-                className="flex-1 bg-red-500 hover:bg-red-650 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md shadow-red-500/10 cursor-pointer"
-              >
-                Delete
-              </button>
+              {/* Title & Subtitle */}
+              <div>
+                <h3 className="text-gray-900 text-base sm:text-lg font-bold tracking-tight">Delete Invoice</h3>
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-1">Warning Action Confirmation</p>
+              </div>
+
+              <p className="text-xs text-gray-600 leading-relaxed font-semibold">
+                Are you sure you want to delete invoice <span className="font-bold text-gray-900">{invoiceToDelete.id}</span>? 
+                This will permanently remove the invoice and details from active records. This action cannot be undone.
+              </p>
+
+              <div className="flex gap-3 pt-2">
+                <button 
+                  type="button" 
+                  onClick={() => setInvoiceToDelete(null)}
+                  className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-150 text-gray-600 rounded-xl text-xs font-bold transition-all cursor-pointer text-center"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => {
+                    setInvoiceList(prev => prev.filter(i => i.id !== invoiceToDelete.id));
+                    triggerToast("booking", "Invoice Deleted", `Bill ${invoiceToDelete.id} has been deleted.`);
+                    setInvoiceToDelete(null);
+                  }}
+                  className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-red-500/10 cursor-pointer text-center"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           </div>
         </div>

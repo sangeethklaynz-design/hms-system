@@ -11,6 +11,7 @@ import { fmtCurrency, menuItems } from "../data/mockData";
 import { createBillingSchema } from "../../../validations/billingSchema";
 import { createInvoiceFromOrder } from "../../utils/orderTableState";
 import { salesAPI } from "../../../services/api";
+import { DateFilter } from "../DateFilter";
 
 const paymentIcons = { card: CreditCard, cash: Banknote, mobile: Smartphone };
 const paymentLabels = { card: "Card", cash: "Cash", mobile: "Mobile" };
@@ -28,6 +29,7 @@ export function Billing() {
   const { orderList, setOrderList, setTableList, invoiceList, setInvoiceList } = useOutletContext();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [filterDate, setFilterDate] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [payModal, setPayModal] = useState(null);
   const [itemDiscounts, setItemDiscounts] = useState({});
@@ -146,7 +148,16 @@ export function Billing() {
   const filtered = allInvoices.filter((inv) => {
     const matchStatus = filter === "all" || inv.paymentStatus === filter;
     const matchSearch = inv.id.toLowerCase().includes(search.toLowerCase()) || (inv.customerName ?? "").toLowerCase().includes(search.toLowerCase()) || String(inv.tableNumber ?? "").includes(search);
-    return matchStatus && matchSearch;
+    
+    let matchDate = true;
+    if (filterDate) {
+      const invDate = new Date(inv.createdAt);
+      const filterD = new Date(filterDate);
+      matchDate = invDate.getFullYear() === filterD.getFullYear() &&
+                  invDate.getMonth() === filterD.getMonth() &&
+                  invDate.getDate() === filterD.getDate();
+    }
+    return matchStatus && matchSearch && matchDate;
   });
 
   const totalRevenue = allInvoices.filter((i) => i.paymentStatus === "paid").reduce((s, i) => s + i.total, 0);
@@ -251,15 +262,12 @@ export function Billing() {
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Total Revenue", value: fmtCurrency(totalRevenue), icon: LkrIcon, iconBg: "from-amber-500 to-orange-500" },
-          { label: "Outstanding",   value: fmtCurrency(unpaidAmt),    icon: Clock,       iconBg: "from-red-500 to-rose-500" },
-          { label: "Total Receipts",value: allInvoices.length,        icon: Receipt,     iconBg: "from-blue-500 to-indigo-500" },
-          { label: "Paid Today",    value: allInvoices.filter((i) => i.paymentStatus === "paid").length, icon: CheckCircle2, iconBg: "from-emerald-500 to-teal-500" },
+          { label: "Total Revenue", value: fmtCurrency(totalRevenue) },
+          { label: "Outstanding",   value: fmtCurrency(unpaidAmt) },
+          { label: "Total Receipts",value: allInvoices.length },
+          { label: "Paid Today",    value: allInvoices.filter((i) => i.paymentStatus === "paid").length },
         ].map((s) => (
           <div key={s.label} className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-            <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${s.iconBg} flex items-center justify-center shrink-0`}>
-              <s.icon size={15} className="text-white" />
-            </div>
             <div>
               <p className="text-base font-semibold text-gray-800">{s.value}</p>
               <p className="text-[10px] text-gray-400">{s.label}</p>
@@ -272,11 +280,17 @@ export function Billing() {
         {/* Invoice list */}
         <div className="xl:col-span-2 space-y-3">
           <div className="flex flex-wrap gap-2 items-center justify-between">
-            <div className="relative flex-1 min-w-[150px] max-w-xs">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input placeholder="Search receipts..." value={search} onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-2 text-xs text-gray-800 placeholder-gray-400 outline-none focus:border-amber-400 shadow-sm" />
+            <div className="flex items-center gap-2 flex-1 min-w-[320px]">
+              <div className="relative flex-1 max-w-xs">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input placeholder="Search receipts..." value={search} onChange={(e) => setSearch(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-2 text-xs text-gray-800 placeholder-gray-400 outline-none focus:border-amber-400 shadow-sm" />
+              </div>
+              
+              {/* Date Filter */}
+              <DateFilter value={filterDate} onChange={setFilterDate} />
             </div>
+
             <div className="flex gap-1.5">
               {(["all","paid","unpaid"]).map((f) => (
                 <button key={f} onClick={() => setFilter(f)}
@@ -525,89 +539,102 @@ export function Billing() {
       {/* Payment Modal */}
       {payModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-gray-200 rounded-2xl p-6 w-full max-w-sm shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-gray-800 text-sm font-semibold">Process Payment</h3>
-              <button type="button" onClick={() => {
+          <div className="bg-white border border-gray-150 rounded-[28px] shadow-2xl relative z-10 w-full max-w-sm max-h-[92vh] flex flex-col overflow-hidden text-gray-700 animate-slide-up pb-5">
+            {/* Header X Close Button */}
+            <button 
+              type="button" 
+              onClick={() => {
                 setPayModal(null);
                 reset();
-              }} className="text-gray-400 hover:text-gray-700"><X size={16} /></button>
-            </div>
-            <div className="bg-gray-50 rounded-xl p-3.5 mb-4 space-y-2 text-xs border border-gray-100 max-h-[200px] overflow-y-auto">
-              <div className="flex justify-between"><span className="text-gray-400">Receipt</span><span className="text-gray-800">{payModal.id.toUpperCase()}</span></div>
-              {payModal.items && payModal.items.map((item) => {
-                const itemKey = getItemKey(payModal.id, item.menuItemId);
-                const itemDiscount = itemDiscounts[itemKey] || 0;
-                const itemPrice = item.qty * item.price;
-                return (
-                  <div key={item.menuItemId} className="pb-1.5 border-b border-gray-200 last:border-b-0">
-                    <div className="flex justify-between mb-0.5">
-                      <span className="text-gray-600">{item.qty}× {item.name}</span>
-                      <span className="text-gray-400">{fmtCurrency(itemPrice)}</span>
-                    </div>
-                    {itemDiscount > 0 && (
-                      <div className="flex justify-between ml-3 text-emerald-600 text-[9px]">
-                        <span>Item Discount</span>
-                        <span>-{fmtCurrency(itemDiscount)}</span>
+              }} 
+              className="absolute right-6 top-6 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="p-6 overflow-y-auto space-y-4 flex-1 pb-4">
+{/* Title & Subtitle */}
+              <div className="text-center">
+                <h3 className="text-gray-900 text-base sm:text-lg font-bold tracking-tight">Process Payment</h3>
+                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider mt-1">Receipt ID: {payModal.id.toUpperCase()}</p>
+              </div>
+
+              <div className="bg-gray-50 rounded-xl p-3.5 space-y-2 text-xs border border-gray-100 max-h-[200px] overflow-y-auto">
+                <div className="flex justify-between"><span className="text-gray-400">Receipt</span><span className="text-gray-800">{payModal.id.toUpperCase()}</span></div>
+                {payModal.items && payModal.items.map((item) => {
+                  const itemKey = getItemKey(payModal.id, item.menuItemId);
+                  const itemDiscount = itemDiscounts[itemKey] || 0;
+                  const itemPrice = item.qty * item.price;
+                  return (
+                    <div key={item.menuItemId} className="pb-1.5 border-b border-gray-200 last:border-b-0">
+                      <div className="flex justify-between mb-0.5">
+                        <span className="text-gray-600">{item.qty}× {item.name}</span>
+                        <span className="text-gray-400">{fmtCurrency(itemPrice)}</span>
                       </div>
-                    )}
+                      {itemDiscount > 0 && (
+                        <div className="flex justify-between ml-3 text-emerald-600 text-[9px]">
+                          <span>Item Discount</span>
+                          <span>-{fmtCurrency(itemDiscount)}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {(() => {
+                  const { subtotal: editedSubtotal, tax: editedTax } = getBillTotals(payModal);
+                  return (
+                    <>
+                      <div className="flex justify-between pt-1 border-t border-gray-200"><span className="text-gray-400">Subtotal</span><span className="text-gray-600">{fmtCurrency(editedSubtotal)}</span></div>
+                      <div className="flex justify-between"><span className="text-gray-400">Tax (15% VAT)</span><span className="text-gray-600">{fmtCurrency(editedTax)}</span></div>
+                    </>
+                  );
+                })()}
+                <div className="flex justify-between pt-1.5 border-t border-gray-100">
+                  <span className="text-gray-655 font-bold">Total Due</span>
+                  <span className="text-amber-600 font-bold">{fmtCurrency(getBillTotals(payModal, watch("discountAmount") || 0).total)}</span>
+                </div>
+              </div>
+              <form onSubmit={handleSubmit(onPaymentSubmit)} className="space-y-4">
+                <div>
+                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1 font-bold">Discount (LKR)</label>
+                  <div className="relative">
+                    <Percent size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input type="number" step="0.01" placeholder="0.00"
+                      {...register("discountAmount", { valueAsNumber: true })}
+                      className={`w-full bg-gray-50 border rounded-xl pl-8 pr-3 py-2 text-xs text-gray-850 placeholder-gray-400 outline-none transition-all ${errors.discountAmount ? "border-red-450 focus:border-red-500" : "border-gray-200 focus:border-purple-500"}`} />
                   </div>
-                );
-              })}
-              {(() => {
-                const { subtotal: editedSubtotal, tax: editedTax } = getBillTotals(payModal);
-                return (
-                  <>
-                    <div className="flex justify-between pt-1 border-t border-gray-200"><span className="text-gray-400">Subtotal</span><span className="text-gray-600">{fmtCurrency(editedSubtotal)}</span></div>
-                    <div className="flex justify-between"><span className="text-gray-400">Tax (15% VAT)</span><span className="text-gray-600">{fmtCurrency(editedTax)}</span></div>
-                  </>
-                );
-              })()}
-              <div className="flex justify-between pt-1.5 border-t border-gray-100">
-                <span className="text-gray-600">Total Due</span>
-                <span className="text-amber-600 font-semibold">{fmtCurrency(getBillTotals(payModal, watch("discountAmount") || 0).total)}</span>
-              </div>
+                  {errors.discountAmount && <p className="text-[9px] text-red-500 mt-1">{errors.discountAmount.message}</p>}
+                  {watch("discountAmount") && !isNaN(watch("discountAmount")) && (
+                    <p className="text-[10px] text-emerald-600 mt-1">Final: {fmtCurrency(getBillTotals(payModal, watch("discountAmount")).total)}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-2 font-bold">Payment Method</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["card","cash","mobile"]).map((m) => {
+                      const Icon = paymentIcons[m];
+                      const isSelected = watch("paymentMethod") === m;
+                      return (
+                        <button key={m} type="button" onClick={() => setValue("paymentMethod", m)}
+                          className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border text-xs font-semibold tracking-wide transition-all ${isSelected ? "border-purple-300 bg-purple-50/50 text-purple-600 shadow-sm" : "border-gray-200 text-gray-400 hover:border-gray-305"}`}>
+                          <Icon size={16} />{paymentLabels[m]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {errors.paymentMethod && <p className="text-[9px] text-red-500 mt-1">{errors.paymentMethod.message}</p>}
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button type="button" onClick={() => {
+                    setPayModal(null);
+                    reset();
+                  }} className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-150 text-gray-600 rounded-xl text-xs font-bold transition-all cursor-pointer text-center">Cancel</button>
+                  <button type="submit" disabled={isSubmitting} className="flex-1 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-purple-600/10 cursor-pointer flex items-center justify-center gap-1.5">
+                    <CheckCircle2 size={13} />{isSubmitting ? "Processing..." : "Confirm"}
+                  </button>
+                </div>
+              </form>
             </div>
-            <form onSubmit={handleSubmit(onPaymentSubmit)} className="space-y-4">
-              <div>
-                <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Discount (Rs.)</label>
-                <div className="relative">
-                  <Percent size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input type="number" step="0.01" placeholder="0.00"
-                    {...register("discountAmount", { valueAsNumber: true })}
-                    className={`w-full bg-gray-50 border rounded-xl pl-8 pr-3 py-2 text-xs text-gray-800 placeholder-gray-400 outline-none transition-all ${errors.discountAmount ? "border-red-400 focus:border-red-500" : "border-gray-200 focus:border-amber-400"}`} />
-                </div>
-                {errors.discountAmount && <p className="text-[9px] text-red-500 mt-1">{errors.discountAmount.message}</p>}
-                {watch("discountAmount") && !isNaN(watch("discountAmount")) && (
-                  <p className="text-[10px] text-emerald-600 mt-1">Final: {fmtCurrency(getBillTotals(payModal, watch("discountAmount")).total)}</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-2">Payment Method</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["card","cash","mobile"]).map((m) => {
-                    const Icon = paymentIcons[m];
-                    const isSelected = watch("paymentMethod") === m;
-                    return (
-                      <button key={m} type="button" onClick={() => setValue("paymentMethod", m)}
-                        className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border text-xs font-semibold tracking-wide transition-all ${isSelected ? "border-amber-400/40 bg-amber-50/50 text-amber-600 shadow-sm" : "border-gray-200 text-gray-400 hover:border-gray-305"}`}>
-                        <Icon size={16} />{paymentLabels[m]}
-                      </button>
-                    );
-                  })}
-                </div>
-                {errors.paymentMethod && <p className="text-[9px] text-red-500 mt-1">{errors.paymentMethod.message}</p>}
-              </div>
-              <div className="flex gap-3">
-                <button type="button" onClick={() => {
-                  setPayModal(null);
-                  reset();
-                }} className="flex-1 py-2 rounded-xl border border-gray-200 text-gray-500 text-xs">Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs disabled:opacity-40 flex items-center justify-center gap-1.5">
-                  <CheckCircle2 size={13} />{isSubmitting ? "Processing..." : "Confirm"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

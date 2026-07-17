@@ -381,7 +381,7 @@ export function Loyalty() {
             <div key={r.id} className={`bg-white border rounded-2xl p-4 transition-all shadow-sm ${r.active ? "border-gray-100" : "border-gray-100 opacity-50"}`}>
               <div className="flex items-start justify-between mb-3">
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: r.category === "discount" ? "#eff6ff" : r.category === "freeitem" ? "#f0fdf4" : r.category === "upgrade" ? "#fffbeb" : "#faf5ff" }}>
+                  style={{ background: r.category === "discount" ? "#eff6ff" : r.category === "freeitem" ? "#f0fdf4" : r.category === "upgrade" ? "#fffbeb" : "#eef0f7" }}>
                   <span className="text-base">{r.category === "discount" ? "🏷️" : r.category === "freeitem" ? "🍽️" : r.category === "upgrade" ? "⭐" : "✨"}</span>
                 </div>
                 <button onClick={() => toggleReward(r.id)} className="text-gray-300 hover:text-gray-600 transition-all">
@@ -408,7 +408,7 @@ export function Loyalty() {
             <p className="text-gray-800 text-sm font-semibold mb-4 flex items-center gap-2"><Star size={14} className="text-amber-500" /> Points Earn Rate</p>
             <div className="space-y-4">
               {[
-                { label: "Points per Rs. 10 spent", sub: "Applied on subtotal before VAT", def: 1, unit: "pts" },
+                { label: "Points per LKR 10 spent", sub: "Applied on subtotal before VAT", def: 1, unit: "pts" },
                 { label: "Birthday bonus multiplier", sub: "Earn 2× on birthday month", def: 2, unit: "×" },
                 { label: "Welcome bonus points", sub: "Given on new member registration", def: 100, unit: "pts" },
               ].map((s, i) => (

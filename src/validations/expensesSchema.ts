@@ -17,6 +17,11 @@ export const createExpenseSchema = z.object({
     .enum(['cash', 'card', 'check', 'bank_transfer'], {
       errorMap: () => ({ message: 'Invalid payment method' }),
     }),
+  paymentStatus: z
+    .enum(['paid', 'unpaid', 'upcoming'], {
+      errorMap: () => ({ message: 'Invalid payment status' }),
+    })
+    .optional(),
   vendor: z
     .string()
     .min(2, 'Vendor name must be at least 2 characters')

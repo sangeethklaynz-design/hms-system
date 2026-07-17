@@ -55,7 +55,7 @@ function stopSimulator() {
   }
 }
 
-export function useRealtimeSocket(onEvent) {
+export function useRealtimeSocket(onEvent, { simulate = false } = {}) {
   const handlerRef = useRef(onEvent);
   // Update ref outside effect so it's always current
   handlerRef.current = onEvent;
@@ -68,13 +68,13 @@ export function useRealtimeSocket(onEvent) {
     };
     
     const unsubscribe = eventBus.subscribe(stableHandler);
-    startSimulator();
+    if (simulate) startSimulator();
     
     return () => {
       unsubscribe();
       if (eventBus.handlers.size === 0) stopSimulator();
     };
-  }, []);
+  }, [simulate]);
 
   return {
     emit: (event) => eventBus.emit(event)

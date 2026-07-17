@@ -117,6 +117,36 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Brand navy (#01052a) — remaps all purple-* utilities app-wide */
+  --color-purple-50: #eef0f7;
+  --color-purple-100: #dce0ef;
+  --color-purple-200: #c0c7dd;
+  --color-purple-300: #939dbf;
+  --color-purple-400: #65719a;
+  --color-purple-500: #3a4570;
+  --color-purple-600: #01052a;
+  --color-purple-700: #00041f;
+  --color-purple-800: #000318;
+  --color-purple-900: #00020f;
+  --color-purple-950: #00010a;
+
+  /* Align violet/indigo accents with the same navy brand */
+  --color-violet-50: #eef0f7;
+  --color-violet-100: #dce0ef;
+  --color-violet-200: #c0c7dd;
+  --color-violet-400: #65719a;
+  --color-violet-500: #1a2754;
+  --color-violet-600: #01052a;
+  --color-violet-700: #00041f;
+  --color-indigo-50: #eef0f7;
+  --color-indigo-100: #dce0ef;
+  --color-indigo-200: #c0c7dd;
+  --color-indigo-500: #1a2754;
+  --color-indigo-600: #01052a;
+  --color-indigo-700: #00041f;
+  --color-indigo-900: #01052a;
+  --color-indigo-950: #00020f;
 }
 
 @layer base {
@@ -179,3 +209,64 @@
     line-height: 1.5;
   }
 }
+
+/* Global Modal Styles: Backdrop Blur and Rounded Corners for all popup windows */
+div[class*="bg-black/40"],
+div[class*="bg-black/50"],
+div[class*="bg-black/30"] {
+  backdrop-filter: blur(3px) !important;
+}
+
+div[class*="bg-white"][class*="rounded-3xl"],
+div[class*="bg-white"][class*="rounded-2xl"] {
+  border-radius: 28px !important;
+}
+
+/* Global Button & Active Sub-Tab Colors: Force brand navy (#01052a) globally */
+button.bg-blue-500,
+button.bg-amber-500,
+button.bg-indigo-600,
+button.bg-emerald-500,
+button.bg-purple-600,
+button[class*="from-amber-500"][class*="to-orange-500"],
+button[class*="from-blue-500"][class*="to-indigo-500"],
+button[class*="from-violet-500"][class*="to-purple-600"],
+a.bg-blue-500,
+a.bg-amber-500,
+a.bg-indigo-600,
+a.bg-purple-600,
+a[class*="from-amber-500"][class*="to-orange-500"] {
+  background: #01052a !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 15px -3px rgba(1, 5, 42, 0.25) !important;
+}
+
+button.bg-blue-500:hover,
+button.bg-amber-500:hover,
+button.bg-indigo-600:hover,
+button.bg-emerald-500:hover,
+button.bg-purple-600:hover,
+button.bg-purple-700:hover,
+button[class*="from-amber-500"][class*="to-orange-500"]:hover,
+button[class*="from-blue-500"][class*="to-indigo-500"]:hover,
+button[class*="from-violet-500"][class*="to-purple-600"]:hover,
+a.bg-blue-500:hover,
+a.bg-amber-500:hover,
+a.bg-indigo-600:hover,
+a.bg-purple-600:hover,
+a[class*="from-amber-500"][class*="to-orange-500"]:hover {
+  background: #00041f !important;
+  background-image: none !important;
+}
+
+/* Force all active sub-tab selections to match the navy brand */
+button[class*="bg-amber-50/50"][class*="text-amber-600"],
+button[class*="bg-blue-50/50"][class*="text-blue-600"],
+button[class*="bg-purple-50"][class*="text-purple-"] {
+  background-color: #eef0f7 !important;
+  border-color: #c0c7dd !important;
+  color: #01052a !important;
+}
+
+

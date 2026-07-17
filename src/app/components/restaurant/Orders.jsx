@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router";
 import {
   Plus, Clock, ChefHat, CheckCircle, XCircle, Minus,
   Search, Utensils, Bike, ShoppingBag, X, ChevronDown,
-  MapPin, Star, Filter,
+  MapPin, Star, Filter, Pencil,
 } from "lucide-react";
 import {
   fmtCurrency,
+  employees,
 } from "../data/mockData";
 import { activeDineInStatuses, createInvoiceFromOrder, reconcileTablesWithOrders } from "../../utils/orderTableState";
 import { mapApiOrder, mapUiOrderToApi, menuAPI, ordersAPI } from "../../../services/api";
@@ -59,13 +60,22 @@ const ingredientLabel = (ingredient) =>
   `${ingredient.name} ${ingredient.quantityRequired}${ingredient.unit ? ` ${ingredient.unit}` : ""}`;
 
 export function Orders() {
-  const { orderList, setOrderList, tableList, setTableList, setInvoiceList } = useOutletContext();
+  const { orderList, setOrderList, tableList, setTableList, setInvoiceList, triggerToast } = useOutletContext();
   const [expanded, setExpanded]       = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter]   = useState("all");
   const [showNew, setShowNew]         = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState(null);
   const [orderError, setOrderError]   = useState(null);
   const [orderMenuItems, setOrderMenuItems] = useState([]);
+
+  const waiterOptions = useMemo(
+    () =>
+      employees
+        .filter((e) => /waiter/i.test(e.role) && e.status === "active")
+        .map((e) => e.name),
+    []
+  );
 
   const [newType, setNewType]               = useState("dine-in");
   const [newTableId, setNewTableId]         = useState("");
@@ -73,6 +83,7 @@ export function Orders() {
   const [newPhone, setNewPhone]             = useState("");
   const [newAddress, setNewAddress]         = useState("");
   const [newItems, setNewItems]             = useState([]);
+  const [newWaiter, setNewWaiter]           = useState("");
   const [menuSearch, setMenuSearch]         = useState("");
   const [menuCategory, setMenuCategory]     = useState("all");
   const [newNotes, setNewNotes]             = useState("");
@@ -131,6 +142,48 @@ export function Orders() {
   const availableTables = tableList.filter(
     (table) => table.status === "available" && !activeDineInTableIds.has(table.id)
   );
+
+  const editingOrder = editingOrderId ? orderList.find((o) => o.id === editingOrderId) : null;
+
+  const selectableTables = editingOrder?.tableId
+    ? tableList.filter(
+        (table) =>
+          (table.status === "available" && !activeDineInTableIds.has(table.id)) ||
+          table.id === editingOrder.tableId
+      )
+    : availableTables;
+
+  const openCreateModal = () => {
+    setEditingOrderId(null);
+    setNewType("dine-in");
+    setNewTableId("");
+    setNewCustomerName("");
+    setNewPhone("");
+    setNewAddress("");
+    setNewItems([]);
+    setNewWaiter(waiterOptions[0] || "");
+    setNewNotes("");
+    setMenuSearch("");
+    setMenuCategory("all");
+    setShowNew(true);
+  };
+
+  const openEditModal = (order) => {
+    if (["cancelled", "served"].includes(order.status)) return;
+    setEditingOrderId(order.id);
+    setNewType(order.type);
+    setNewTableId(order.tableId || "");
+    setNewCustomerName(order.customerName || "");
+    setNewPhone(order.customerPhone || "");
+    setNewAddress(order.address || "");
+    setNewItems(order.items.map((item) => ({ ...item })));
+    setNewWaiter(order.waiter || waiterOptions[0] || "");
+    setNewNotes(order.notes || "");
+    setMenuSearch("");
+    setMenuCategory("all");
+    setShowNew(true);
+    setExpanded(null);
+  };
 
   const advance = (id) =>
     setOrderList((prev) => prev.map((o) => {
@@ -196,55 +249,129 @@ export function Orders() {
 
   const place = async () => {
     if (newItems.length === 0 || placing) return;
-    if (newType === "dine-in" && !availableTables.some((table) => table.id === newTableId)) return;
-    const tbl = availableTables.find((t) => t.id === newTableId);
-    const o = {
-      id: `ord${Date.now()}`, type: newType,
-      tableId:      newType === "dine-in" ? newTableId      : undefined,
-      tableNumber:  newType === "dine-in" ? tbl?.number     : undefined,
-      customerName: newType !== "dine-in" ? newCustomerName : undefined,
-      customerPhone:newType !== "dine-in" ? newPhone        : undefined,
-      address:      newType === "delivery"? newAddress      : undefined,
-      items: newItems, status: "pending",
-      createdAt: new Date().toISOString(),
-      total, notes: newNotes, waiter: "Alex",
-    };
+    if (!newWaiter) return;
+    if (newType === "dine-in" && !selectableTables.some((table) => table.id === newTableId)) return;
+
+    const tbl = selectableTables.find((t) => t.id === newTableId);
+    const orderTotal = newItems.reduce((s, i) => s + i.qty * i.price, 0);
+    const isEdit = Boolean(editingOrderId);
 
     setPlacing(true);
 
     try {
-      const result = await ordersAPI.create(mapUiOrderToApi(o, o.waiter));
-      const savedOrder = { ...o, id: result.orderId ? String(result.orderId) : o.id };
-      setOrderList((prev) => [savedOrder, ...prev]);
-      setInvoiceList((prev) =>
-        prev.some((invoice) => invoice.orderId === savedOrder.id)
-          ? prev
-          : [createInvoiceFromOrder(savedOrder), ...prev]
-      );
+      if (isEdit) {
+        const existing = orderList.find((o) => o.id === editingOrderId);
+        if (!existing) throw new Error("Order not found");
+
+        const updated = {
+          ...existing,
+          type: newType,
+          tableId: newType === "dine-in" ? newTableId : undefined,
+          tableNumber: newType === "dine-in" ? tbl?.number : undefined,
+          customerName: newType !== "dine-in" ? newCustomerName : undefined,
+          customerPhone: newType !== "dine-in" ? newPhone : undefined,
+          address: newType === "delivery" ? newAddress : undefined,
+          items: newItems,
+          total: orderTotal,
+          notes: newNotes,
+          waiter: newWaiter,
+        };
+
+        await ordersAPI.update(editingOrderId, mapUiOrderToApi(updated, newWaiter));
+
+        if (existing.tableId !== updated.tableId) {
+          if (existing.tableId) {
+            setTableList((prev) =>
+              prev.map((t) =>
+                t.id === existing.tableId
+                  ? { ...t, status: "available", currentOrderId: undefined }
+                  : t
+              )
+            );
+          }
+          if (updated.tableId) {
+            setTableList((prev) =>
+              prev.map((t) =>
+                t.id === updated.tableId
+                  ? { ...t, status: "occupied", currentOrderId: updated.id }
+                  : t
+              )
+            );
+          }
+        }
+
+        setOrderList((prev) => prev.map((o) => (o.id === editingOrderId ? updated : o)));
+        setInvoiceList((prev) =>
+          prev.map((inv) => {
+            if (inv.orderId !== updated.id) return inv;
+            const next = createInvoiceFromOrder(updated);
+            return {
+              ...next,
+              id: inv.id,
+              paymentStatus: inv.paymentStatus,
+              paymentMethod: inv.paymentMethod,
+              paidAt: inv.paidAt,
+            };
+          })
+        );
+        triggerToast?.("order", "Order Updated", `Order ${updated.id} saved successfully`);
+      } else {
+        const o = {
+          id: `ord${Date.now()}`,
+          type: newType,
+          tableId: newType === "dine-in" ? newTableId : undefined,
+          tableNumber: newType === "dine-in" ? tbl?.number : undefined,
+          customerName: newType !== "dine-in" ? newCustomerName : undefined,
+          customerPhone: newType !== "dine-in" ? newPhone : undefined,
+          address: newType === "delivery" ? newAddress : undefined,
+          items: newItems,
+          status: "pending",
+          createdAt: new Date().toISOString(),
+          total: orderTotal,
+          notes: newNotes,
+          waiter: newWaiter,
+        };
+
+        const result = await ordersAPI.create(mapUiOrderToApi(o, newWaiter));
+        const savedOrder = { ...o, id: result.orderId ? String(result.orderId) : o.id };
+        setOrderList((prev) => [savedOrder, ...prev]);
+        setInvoiceList((prev) =>
+          prev.some((invoice) => invoice.orderId === savedOrder.id)
+            ? prev
+            : [createInvoiceFromOrder(savedOrder), ...prev]
+        );
+
+        if (newType === "dine-in" && newTableId) {
+          setTableList((prev) =>
+            prev.map((t) => (t.id === newTableId ? { ...t, status: "occupied", currentOrderId: savedOrder.id } : t))
+          );
+        }
+        triggerToast?.("order", "Order Placed", `${savedOrder.tableNumber ? `Table ${savedOrder.tableNumber}` : savedOrder.customerName || "Order"} · ${fmtCurrency(savedOrder.total)}`);
+      }
     } catch (error) {
-      console.error("[Orders] Failed to place order:", error);
-      setOrderError(error.message || "Failed to place order");
+      console.error("[Orders] Failed to save order:", error);
+      setOrderError(error.message || "Failed to save order");
       setPlacing(false);
       return;
     } finally {
       setPlacing(false);
     }
 
-    // Update table status to occupied when order is placed on a dine-in table
-    if (newType === "dine-in" && newTableId) {
-      setTableList((prev) =>
-        prev.map((t) => (t.id === newTableId ? { ...t, status: "occupied", currentOrderId: o.id } : t))
-      );
-    }
-    
-    setShowNew(false);
-    setNewItems([]); setNewTableId(""); setNewCustomerName("");
-    setNewPhone(""); setNewAddress(""); setNewNotes(""); setMenuSearch(""); setMenuCategory("all");
+    resetNew();
   };
 
   const resetNew = () => {
-    setShowNew(false); setNewItems([]); setNewTableId(""); setNewCustomerName("");
-    setNewPhone(""); setNewAddress(""); setNewNotes(""); setMenuSearch(""); setMenuCategory("all");
+    setShowNew(false);
+    setEditingOrderId(null);
+    setNewItems([]);
+    setNewTableId("");
+    setNewCustomerName("");
+    setNewPhone("");
+    setNewAddress("");
+    setNewNotes("");
+    setNewWaiter("");
+    setMenuSearch("");
+    setMenuCategory("all");
   };
 
   const filteredMenu = orderMenuItems.filter((i) => {
@@ -294,7 +421,7 @@ export function Orders() {
             );
           })}
         </div>
-        <button onClick={() => setShowNew(true)}
+        <button onClick={openCreateModal}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs shadow-lg shadow-amber-500/20">
           <Plus size={14} /> New Order
         </button>
@@ -326,6 +453,9 @@ export function Orders() {
                     <span className={`text-[9px] px-1.5 py-0.5 rounded-full border ${cfg.bg} ${cfg.color} ${cfg.border}`}>{cfg.label}</span>
                   </div>
                   <p className="text-[10px] text-gray-400 truncate">{order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+                  {order.waiter && (
+                    <p className="text-[9px] text-gray-400 mt-0.5">Waiter: {order.waiter}</p>
+                  )}
                 </div>
                 <div className="text-right shrink-0 mr-1">
                   <p className="text-xs text-gray-800">{fmtCurrency(order.total)}</p>
@@ -371,6 +501,12 @@ export function Orders() {
                       </button>
                     )}
                     {!["cancelled", "served"].includes(order.status) && (
+                      <button onClick={() => openEditModal(order)}
+                        className="px-3 py-2 rounded-xl border border-gray-200 text-gray-600 text-xs hover:bg-gray-50 flex items-center gap-1">
+                        <Pencil size={12} /> Edit
+                      </button>
+                    )}
+                    {!["cancelled", "served"].includes(order.status) && (
                       <button onClick={() => cancel(order.id)}
                         className="px-3 py-2 rounded-xl border border-red-200 text-red-500 text-xs hover:bg-red-50">
                         Cancel
@@ -392,8 +528,10 @@ export function Orders() {
 
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
               <div>
-                <h3 className="text-gray-800 text-sm font-semibold">New Order</h3>
-                <p className="text-[10px] text-gray-400 mt-0.5">Select items from the menu to build your order</p>
+                <h3 className="text-gray-800 text-sm font-semibold">{editingOrderId ? "Edit Order" : "New Order"}</h3>
+                <p className="text-[10px] text-gray-400 mt-0.5">
+                  {editingOrderId ? "Update items, details, or assigned waiter" : "Select items from the menu to build your order"}
+                </p>
               </div>
               <button onClick={resetNew} className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all">
                 <X size={15} />
@@ -414,15 +552,15 @@ export function Orders() {
               </div>
               {newType === "dine-in" && (
                 <select value={newTableId} onChange={(e) => setNewTableId(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:border-amber-400">
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:border-amber-400 mb-2">
                   <option value="">Select available table…</option>
-                  {availableTables.map((t) => (
+                  {selectableTables.map((t) => (
                     <option key={t.id} value={t.id}>Table {t.number} ({t.capacity} seats)</option>
                   ))}
                 </select>
               )}
               {newType !== "dine-in" && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 mb-2">
                   <input placeholder="Customer name" value={newCustomerName} onChange={(e) => setNewCustomerName(e.target.value)}
                     className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 placeholder-gray-400 outline-none focus:border-amber-400" />
                   <input placeholder="Phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)}
@@ -433,6 +571,19 @@ export function Orders() {
                   )}
                 </div>
               )}
+              <div>
+                <label className="block text-[9px] text-gray-400 uppercase tracking-wider font-bold mb-1">Responsible Waiter</label>
+                <select
+                  value={newWaiter}
+                  onChange={(e) => setNewWaiter(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:border-amber-400 cursor-pointer"
+                >
+                  <option value="">Select waiter…</option>
+                  {waiterOptions.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -629,9 +780,17 @@ export function Orders() {
                   )}
                   <button
                     onClick={place}
-                    disabled={placing || newItems.length === 0 || (newType === "dine-in" && !newTableId)}
+                    disabled={placing || newItems.length === 0 || !newWaiter || (newType === "dine-in" && !newTableId)}
                     className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-amber-500/20 transition-opacity">
-                    {placing ? "Placing..." : newItems.length === 0 ? "Select items to place" : `Place Order · ${fmtCurrency(total)}`}
+                    {placing
+                      ? "Saving..."
+                      : newItems.length === 0
+                        ? "Select items to continue"
+                        : !newWaiter
+                          ? "Select a waiter"
+                          : editingOrderId
+                            ? `Save Changes · ${fmtCurrency(total)}`
+                            : `Place Order · ${fmtCurrency(total)}`}
                   </button>
                 </div>
               </div>

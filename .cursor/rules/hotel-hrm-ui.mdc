@@ -1,0 +1,15 @@
+---
+description: Load hotel-hrm-ui skill for UI work; keep living patterns updated
+globs: src/app/components/**/*.{jsx,tsx,css}
+alwaysApply: false
+---
+
+# Hotel HRM UI
+
+When editing app UI under `src/app/components`:
+
+1. Read and follow `.cursor/skills/hotel-hrm-ui/SKILL.md`.
+2. Check `.cursor/skills/hotel-hrm-ui/patterns.md` for recent conventions.
+3. After meaningful UI fixes or new patterns, append to `patterns.md` (and update `components.md` / `ui-checklist.md` if needed).
+
+Prefer shared helpers: `ActionMenu.jsx`, `DateFilter.jsx`.

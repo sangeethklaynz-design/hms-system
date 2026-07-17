@@ -52,7 +52,7 @@ export function useCountUp(target, duration = 1200, delay = 0) {
  * Handles both plain numbers and currency formatted strings.
  *
  * @param {number}  value      - The final number value
- * @param {string}  prefix     - Optional prefix e.g. "$", "Rs."
+ * @param {string}  prefix     - Optional prefix e.g. "LKR "
  * @param {string}  suffix     - Optional suffix e.g. "%", "k"
  * @param {boolean} isCurrency - If true, formats with toLocaleString()
  * @param {number}  duration   - Animation duration in ms

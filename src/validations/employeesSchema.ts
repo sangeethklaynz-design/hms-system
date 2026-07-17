@@ -30,9 +30,8 @@ export const createEmployeeSchema = z.object({
     .min(0, 'Salary advance cannot be negative')
     .max(10000000, 'Salary advance exceeds maximum allowed'),
   department: z
-    .enum(['kitchen', 'service', 'management', 'admin'], {
-      errorMap: () => ({ message: 'Invalid department' }),
-    }),
+    .string()
+    .min(1, 'Department is required'),
   role: z
     .string()
     .min(2, 'Role must be at least 2 characters')

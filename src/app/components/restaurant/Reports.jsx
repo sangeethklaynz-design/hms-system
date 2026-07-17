@@ -30,13 +30,13 @@ function exportPrintSummary(data) {
     <h1>Billify — Sales &amp; Finance Report</h1>
     <p class="meta">Generated: ${new Date().toLocaleString()} · Period: Weekly</p>
     <div class="grid">
-      <div class="card"><div class="lbl">Total Revenue</div><div class="val" style="color:#f59e0b">Rs. ${data.revenue.toLocaleString()}</div></div>
-      <div class="card"><div class="lbl">Total Expenses</div><div class="val" style="color:#ef4444">Rs. ${data.expenses.toLocaleString()}</div></div>
-      <div class="card"><div class="lbl">Net Profit</div><div class="val" style="color:#10b981">Rs. ${data.profit.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Total Revenue</div><div class="val" style="color:#f59e0b">LKR ${data.revenue.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Total Expenses</div><div class="val" style="color:#ef4444">LKR ${data.expenses.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Net Profit</div><div class="val" style="color:#10b981">LKR ${data.profit.toLocaleString()}</div></div>
       <div class="card"><div class="lbl">Total Orders</div><div class="val">${data.orders}</div></div>
     </div>
-    <table><thead><tr><th>Day</th><th>Revenue (Rs.)</th><th>Orders</th><th>Dine-in</th><th>Takeaway</th><th>Delivery</th></tr></thead>
-    <tbody>${revenueData.map(r => `<tr><td>${r.day}</td><td>Rs. ${r.revenue.toLocaleString()}</td><td>${r.orders}</td><td>Rs. ${r.dineIn.toLocaleString()}</td><td>Rs. ${r.takeaway.toLocaleString()}</td><td>Rs. ${r.delivery.toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    <table><thead><tr><th>Day</th><th>Revenue (LKR)</th><th>Orders</th><th>Dine-in</th><th>Takeaway</th><th>Delivery</th></tr></thead>
+    <tbody>${revenueData.map(r => `<tr><td>${r.day}</td><td>LKR ${r.revenue.toLocaleString()}</td><td>${r.orders}</td><td>LKR ${r.dineIn.toLocaleString()}</td><td>LKR ${r.takeaway.toLocaleString()}</td><td>LKR ${r.delivery.toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <footer>Billify Restaurant Management System · Confidential</footer>
     </body></html>`;
   const w = window.open("", "_blank");
@@ -77,7 +77,7 @@ export function Reports() {
     setExporting(true);
     setTimeout(() => {
       exportCSV("billify-weekly-report.csv",
-        ["Day", "Revenue (Rs.)", "Orders", "Dine-in (Rs.)", "Takeaway (Rs.)", "Delivery (Rs.)"],
+        ["Day", "Revenue (LKR)", "Orders", "Dine-in (LKR)", "Takeaway (LKR)", "Delivery (LKR)"],
         revenueData.map((r) => [r.day, r.revenue, r.orders, r.dineIn, r.takeaway, r.delivery])
       );
       setExporting(false);
@@ -115,16 +115,13 @@ export function Reports() {
       {/* KPI summary */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {[
-          { label: "Total Revenue",  value: fmtCurrency(totalRevenue),       change: "+12.5%", up: true,  icon: LkrIcon, color: "from-amber-500 to-orange-500" },
-          { label: "Total Expenses", value: fmtCurrency(totalExpenses),      change: "+3.2%",  up: false, icon: TrendingUp,  color: "from-red-500 to-rose-600" },
-          { label: "Net Profit",     value: fmtCurrency(netProfit),          change: "+18.4%", up: true,  icon: ShoppingBag, color: "from-emerald-500 to-teal-500" },
-          { label: "Profit Margin",  value: `${profitMargin.toFixed(1)}%`,   change: "+2.1%",  up: true,  icon: Percent,     color: "from-violet-500 to-purple-500" },
+          { label: "Total Revenue",  value: fmtCurrency(totalRevenue),       change: "+12.5%", up: true },
+          { label: "Total Expenses", value: fmtCurrency(totalExpenses),      change: "+3.2%",  up: false },
+          { label: "Net Profit",     value: fmtCurrency(netProfit),          change: "+18.4%", up: true },
+          { label: "Profit Margin",  value: `${profitMargin.toFixed(1)}%`,   change: "+2.1%",  up: true },
         ].map((s) => (
           <div key={s.label} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div className={`w-8 h-8 rounded-xl bg-gradient-to-br ${s.color} flex items-center justify-center`}>
-                <s.icon size={14} className="text-white" />
-              </div>
+            <div className="flex items-center justify-end mb-3">
               <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${s.up ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}>{s.change}</span>
             </div>
             <p className="text-xl font-semibold text-gray-800">{s.value}</p>
@@ -142,7 +139,7 @@ export function Reports() {
             <BarChart data={revenueData} barSize={10}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" vertical={false} />
               <XAxis dataKey="day" tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `Rs.${(v/1000).toFixed(0)}k`} />
+              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `LKR${(v/1000).toFixed(0)}k`} />
               <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
                 <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-lg space-y-1">
                   <p className="text-[10px] text-gray-400">{label}</p>
@@ -169,7 +166,7 @@ export function Reports() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
               <XAxis dataKey="month" tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `Rs.${(v / 1000000).toFixed(1)}M`} />
+              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `LKR${(v / 1000000).toFixed(1)}M`} />
               <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
                 <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-lg">
                   <p className="text-[10px] text-gray-400">{label}</p>

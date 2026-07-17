@@ -414,7 +414,7 @@ export function Menu() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Price (Rs.)</label>
+                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Price (LKR)</label>
                   <input type="number" step="1" value={editingItem.price}
                     onChange={(e) => setEditingItem({ ...editingItem, price: parseFloat(e.target.value) })}
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-800 outline-none focus:border-amber-400" />
@@ -483,7 +483,7 @@ export function Menu() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Price (Rs.) *</label>
+                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Price (LKR) *</label>
                   <input type="number" step="1" placeholder="0" value={newItem.price ?? ""}
                     onChange={(e) => setNewItem({ ...newItem, price: parseFloat(e.target.value) })}
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-amber-400" />

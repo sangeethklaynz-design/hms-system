@@ -30,13 +30,13 @@ function exportPrintSummary(data) {
     <h1>Hotella — Hotel Sales &amp; Finance Report</h1>
     <p class="meta">Generated: ${new Date().toLocaleString()} · Period: Weekly Summary</p>
     <div class="grid">
-      <div class="card"><div class="lbl">Total Revenue</div><div class="val" style="color:#fbbf24">Rs. ${data.revenue.toLocaleString()}</div></div>
-      <div class="card"><div class="lbl">Total Expenses</div><div class="val" style="color:#ef4444">Rs. ${data.expenses.toLocaleString()}</div></div>
-      <div class="card"><div class="lbl">Net Profit</div><div class="val" style="color:#10b981">Rs. ${data.profit.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Total Revenue</div><div class="val" style="color:#fbbf24">LKR ${data.revenue.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Total Expenses</div><div class="val" style="color:#ef4444">LKR ${data.expenses.toLocaleString()}</div></div>
+      <div class="card"><div class="lbl">Net Profit</div><div class="val" style="color:#10b981">LKR ${data.profit.toLocaleString()}</div></div>
       <div class="card"><div class="lbl">Total Bookings</div><div class="val">${data.bookings}</div></div>
     </div>
-    <table><thead><tr><th>Day</th><th>Revenue (Rs.)</th><th>Check-ins</th><th>Room Service</th><th>Laundry</th></tr></thead>
-    <tbody>${revenueData.map(r => `<tr><td>${r.day}</td><td>Rs. ${r.revenue.toLocaleString()}</td><td>Rs. ${r.checkIn.toLocaleString()}</td><td>Rs. ${r.roomService.toLocaleString()}</td><td>Rs. ${r.laundry.toLocaleString()}</td></tr>`).join("")}</tbody></table>
+    <table><thead><tr><th>Day</th><th>Revenue (LKR)</th><th>Check-ins</th><th>Room Service</th><th>Laundry</th></tr></thead>
+    <tbody>${revenueData.map(r => `<tr><td>${r.day}</td><td>LKR ${r.revenue.toLocaleString()}</td><td>LKR ${r.checkIn.toLocaleString()}</td><td>LKR ${r.roomService.toLocaleString()}</td><td>LKR ${r.laundry.toLocaleString()}</td></tr>`).join("")}</tbody></table>
     <footer>Hotella Hotel Management System · Confidential Document</footer>
     </body></html>`;
   const w = window.open("", "_blank");
@@ -73,7 +73,7 @@ export function Reports() {
     setExporting(true);
     setTimeout(() => {
       exportCSV("hotella-weekly-report.csv",
-        ["Day", "Revenue (Rs.)", "Check-ins (Rs.)", "Room Service (Rs.)", "Laundry (Rs.)"],
+        ["Day", "Revenue (LKR)", "Check-ins (LKR)", "Room Service (LKR)", "Laundry (LKR)"],
         revenueData.map((r) => [r.day, r.revenue, r.checkIn, r.roomService, r.laundry])
       );
       setExporting(false);
@@ -140,13 +140,10 @@ export function Reports() {
         
         {/* Total Revenue */}
         <div className="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-655 flex items-center justify-center shrink-0">
-            <TrendingUp size={18} />
-          </div>
           <div>
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Total Sales</p>
             <p className="text-xl font-bold text-gray-900 mt-0.5">
-              Rs. <AnimatedValue value={totalRevenue} isCurrency={true} delay={0} />
+              LKR <AnimatedValue value={totalRevenue} isCurrency={true} delay={0} />
             </p>
             <p className="text-[9px] text-emerald-500 mt-0.5 flex items-center gap-0.5">
               <TrendingUp size={11} /> +12.5% vs last month
@@ -156,13 +153,10 @@ export function Reports() {
 
         {/* Total Expenses */}
         <div className="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-            <Briefcase size={18} />
-          </div>
           <div>
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Total Expenses</p>
             <p className="text-xl font-bold text-gray-900 mt-0.5">
-              Rs. <AnimatedValue value={totalExpenses} isCurrency={true} delay={120} />
+              LKR <AnimatedValue value={totalExpenses} isCurrency={true} delay={120} />
             </p>
             <p className="text-[9px] text-rose-500 mt-0.5">
               {totalRevenue > 0 ? `${((totalExpenses / totalRevenue) * 100).toFixed(0)}%` : "0%"} of revenue
@@ -172,13 +166,10 @@ export function Reports() {
 
         {/* Net Profit */}
         <div className="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <Award size={18} />
-          </div>
           <div>
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Net Profit</p>
             <p className={`text-xl font-bold mt-0.5 ${netProfit >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
-              Rs. <AnimatedValue value={netProfit} isCurrency={true} delay={240} />
+              LKR <AnimatedValue value={netProfit} isCurrency={true} delay={240} />
             </p>
             <p className="text-[9px] text-gray-400 mt-0.5">
               Margin: <span className="font-semibold">{profitMargin.toFixed(1)}%</span>
@@ -188,9 +179,6 @@ export function Reports() {
 
         {/* Total Bookings */}
         <div className="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <FileText size={18} />
-          </div>
           <div>
             <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Total Bookings</p>
             <p className="text-xl font-bold text-gray-900 mt-0.5">
@@ -216,7 +204,7 @@ export function Reports() {
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
             <XAxis dataKey="day" tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `Rs.${(v/1000).toFixed(0)}k`} />
+            <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `LKR${(v/1000).toFixed(0)}k`} />
             <Tooltip formatter={(v) => fmtCurrency(v)} />
             <Legend verticalAlign="top" height={36} iconSize={10} wrapperStyle={{ fontSize: 11 }} />
             <Area type="monotone" name="Total Revenue" dataKey="revenue" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorRevenue)" isAnimationActive={true} animationBegin={200} animationDuration={1400} animationEasing="ease-out" />
@@ -235,7 +223,7 @@ export function Reports() {
             <BarChart data={monthlyRevenue}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
               <XAxis dataKey="month" tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `Rs.${(v/1000000).toFixed(1)}M`} />
+              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `LKR${(v/1000000).toFixed(1)}M`} />
               <Tooltip formatter={(v) => fmtCurrency(v)} />
               <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} isAnimationActive={true} animationBegin={200} animationDuration={1400} animationEasing="ease-out" />
             </BarChart>

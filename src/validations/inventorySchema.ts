@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+/** Departments that own / consume inventory stock */
+export const INVENTORY_DEPARTMENTS = [
+  'Kitchen',
+  'Restaurant',
+  'Hotel',
+  'Bar',
+  'Maintenance',
+  'Pool',
+  'Housekeeping',
+  'Spa',
+  'Front Office',
+] as const;
+
+export type InventoryDepartment = (typeof INVENTORY_DEPARTMENTS)[number];
+
 export const createInventoryItemSchema = z.object({
   name: z
     .string()
@@ -8,6 +23,9 @@ export const createInventoryItemSchema = z.object({
   category: z
     .string()
     .min(1, 'Category is required'),
+  department: z
+    .string()
+    .min(1, 'Department is required'),
   quantity: z
     .number()
     .min(0, 'Quantity cannot be negative')

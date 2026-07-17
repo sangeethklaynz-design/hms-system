@@ -3,7 +3,7 @@ import { ChefHat, Search, ShoppingCart, Plus, Minus, Trash2, CheckCircle2, Chevr
 import { menuItems, fmtCurrency } from "../data/mockData";
 
 const VAT = 0.15;
-const POINTS_PER_10 = 1; // 1 point per Rs.10
+const POINTS_PER_10 = 1; // 1 point per LKR10
 
 const CATEGORY_LABELS = {
   all: "All Items", starters: "Starters", mains: "Mains", desserts: "Desserts", drinks: "Drinks",

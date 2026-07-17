@@ -125,12 +125,12 @@ export function ShiftModal({ isOpen, onClose }) {
               <div className="space-y-3">
                 <label className="block text-sm font-medium text-gray-700">Declare Ending Cash</label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gray-400">LKR</span>
                   <input 
                     type="number" 
                     value={endingCash}
                     onChange={(e) => setEndingCash(e.target.value)}
-                    className="w-full pl-8 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
+                    className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
                     placeholder="0.00"
                   />
                 </div>
@@ -167,12 +167,12 @@ export function ShiftModal({ isOpen, onClose }) {
                 <div className="space-y-2">
                   <label className="block text-sm font-medium text-gray-700">Starting Cash (Float)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-gray-400">LKR</span>
                     <input 
                       type="number" 
                       value={startingCash}
                       onChange={(e) => setStartingCash(e.target.value)}
-                      className="w-full pl-8 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
+                      className="w-full pl-11 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all"
                       placeholder="0.00"
                     />
                   </div>

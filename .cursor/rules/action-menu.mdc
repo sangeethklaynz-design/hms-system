@@ -1,0 +1,41 @@
+---
+description: Default table row action menu styling and labels
+globs: src/app/components/**/*.{jsx,tsx}
+alwaysApply: false
+---
+
+# Action Menu Defaults
+
+Use the shared `ActionMenu` from `src/app/components/ActionMenu.jsx` for all table row ⋮ menus.
+
+## Required look
+
+- White panel, `rounded-xl`, light border, soft shadow
+- Labels: **View Details**, **Edit Details**, **Delete** (omit unused actions)
+- Optional: **Add-ons** via `onAddOns` (Guests tab)
+- Text: dark charcoal (`text-gray-800`)
+- View / Edit / Add-ons icons: purple (`text-purple-500`), hover `bg-purple-50/50`
+- Delete icon: red (`text-red-500`), hover `bg-red-50/50`
+
+## Usage
+
+```jsx
+import { ActionMenu } from "./ActionMenu";
+
+<ActionMenu
+  open={activeMenuId === row.id}
+  position={menuPosition}
+  onClose={() => setActiveMenuId(null)}
+  onToggle={(e) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenuPosition({ top: rect.top + rect.height / 2, left: rect.left });
+    setActiveMenuId(activeMenuId === row.id ? null : row.id);
+  }}
+  onView={() => handleView(row)}
+  onEdit={() => handleEdit(row)}
+  onDelete={() => handleDelete(row)} // optional
+/>
+```
+
+Do not invent gray-only or cyan/red weekend-style menus. Prefer `ActionMenu` over hand-rolled dropdowns.

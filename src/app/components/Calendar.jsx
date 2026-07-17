@@ -582,19 +582,14 @@ export function Calendar() {
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="border-t border-gray-50 pt-4 flex gap-2 justify-end">
-                <button 
-                  onClick={handleOpenDeleteConfirm}
-                  className="border border-red-200 hover:bg-red-50 text-red-600 font-semibold px-4.5 py-2.5 rounded-full text-xs transition-colors flex items-center gap-1 cursor-pointer"
+              {/* Footer */}
+              <div className="border-t border-gray-50 pt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsViewEventOpen(false)}
+                  className="bg-purple-600 hover:bg-purple-700 text-white font-semibold px-6 py-2.5 rounded-full text-xs transition-colors shadow-md cursor-pointer"
                 >
-                  <Trash2 size={13} /> Delete Agenda
-                </button>
-                <button 
-                  onClick={handleOpenEdit}
-                  className="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-5 py-2.5 rounded-full text-xs transition-colors flex items-center gap-1 shadow-md cursor-pointer"
-                >
-                  <Edit size={13} /> Edit Details
+                  Close
                 </button>
               </div>
 

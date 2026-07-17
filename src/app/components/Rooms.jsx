@@ -1,10 +1,175 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useOutletContext } from "react-router";
 import { useAuth } from "../context/AuthContext";
+import { resolveBookedByName } from "../utils/bookingHelpers";
 import { 
-  Bed, ArrowRight, Check, Star, MapPin, Users, SlidersHorizontal, Plus, Sparkles, X, Image as ImageIcon, Trash2, Edit, AlertTriangle, ChevronDown
+  Bed, Users, Plus, X, Image as ImageIcon, Trash2, Edit, AlertTriangle, Ban, ShieldAlert
 } from "lucide-react";
-import { fmtCurrency } from "../data/mockData";
+import { fmtCurrency, demoHotelGuests } from "../data/mockData";
+import { BookingSuccessModal } from "./BookingSuccessModal";
+import { DateFilter } from "./DateFilter";
+
+const BED_OPTIONS = ["Queen Bed", "King Bed", "Double Bed", "Single Bed"];
+const ROOM_STATUS_OPTIONS = [
+  "Available",
+  "Reserved",
+  "Occupied",
+  "Cleaning",
+  "Maintenance",
+  "Out of service",
+];
+
+function normalizeRoomStatus(status) {
+  if (!status || status === "Unavailable") return "Out of service";
+  if (ROOM_STATUS_OPTIONS.includes(status)) return status;
+  return "Out of service";
+}
+
+function isRoomBookable(status) {
+  return normalizeRoomStatus(status) === "Available";
+}
+
+function roomStatusBadgeClass(status) {
+  const s = normalizeRoomStatus(status);
+  if (s === "Available") return "text-emerald-600 bg-emerald-50 border-emerald-100";
+  if (s === "Reserved") return "text-indigo-600 bg-indigo-50 border-indigo-100";
+  if (s === "Occupied") return "text-purple-600 bg-purple-50 border-purple-100";
+  if (s === "Cleaning") return "text-cyan-600 bg-cyan-50 border-cyan-100";
+  if (s === "Maintenance") return "text-amber-600 bg-amber-50 border-amber-100";
+  return "text-rose-600 bg-rose-50 border-rose-100";
+}
+
+const FACILITY_OPTIONS = [
+  "TV",
+  "Bathtub",
+  "Jacuzzi",
+  "Mini Bar",
+  "Wi-Fi",
+  "Air Conditioning",
+  "Balcony",
+  "Safe",
+  "Coffee Maker",
+  "Work Desk",
+  "Ocean View",
+  "Room Service",
+  "Shower",
+  "Hair Dryer",
+];
+const emptyBookForm = () => ({
+  guestName: "",
+  checkInDate: new Date().toISOString().slice(0, 10),
+  duration: 2,
+  assignedRoomId: "",
+  adults: 2,
+  children: 0,
+  email: "",
+  idDocument: "",
+  nationality: "",
+  emergencyContactName: "",
+  emergencyContactPhone: "",
+  vehicleNumbers: [""],
+});
+
+function formatDisplayDate(value) {
+  if (!value) return "";
+  const raw = String(value).includes("T") ? String(value) : `${value}T12:00:00`;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function formatDisplayTime(date = new Date()) {
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function nextGuestId(reservationsList) {
+  let max = 10000000;
+  const consider = (id) => {
+    const digits = String(id || "").replace(/\D/g, "");
+    if (digits.length === 8) max = Math.max(max, Number(digits));
+  };
+  for (const res of reservationsList) consider(res.guestId);
+  for (const g of demoHotelGuests) consider(g.guestId);
+  return String(max + 1).padStart(8, "0");
+}
+
+function resolveBookingGuestId(guestName, reservationsList) {
+  const name = guestName.trim().toLowerCase();
+  const fromRes = reservationsList.find(
+    (r) => (r.guestName || "").trim().toLowerCase() === name && r.guestId
+  );
+  if (fromRes?.guestId) return fromRes.guestId;
+  const fromDemo = demoHotelGuests.find(
+    (g) => g.guestName.toLowerCase() === name
+  );
+  if (fromDemo?.guestId) return fromDemo.guestId;
+  return nextGuestId(reservationsList);
+}
+
+function parseBookCheckInDate(value) {
+  if (!value) return new Date();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    const parsed = new Date(`${value}T12:00:00`);
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  }
+  const datePart = String(value || "").split(" · ")[0];
+  const parsed = new Date(datePart);
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+
+function formatBedsLabel(beds) {
+  return (beds || [])
+    .filter((b) => Number(b.qty) > 0 && b.type)
+    .map((b) => {
+      const qty = Number(b.qty) || 1;
+      if (qty === 1) return b.type;
+      const plural = b.type.replace(/ Bed$/i, " Beds");
+      return `${qty} ${plural}`;
+    })
+    .join(" + ") || "Queen Bed";
+}
+
+function parseBeds(bedType) {
+  if (Array.isArray(bedType) && bedType.length) {
+    return bedType.map((b) => ({
+      type: b.type || "Queen Bed",
+      qty: Number(b.qty) || 1,
+    }));
+  }
+  if (!bedType || typeof bedType !== "string") {
+    return [{ type: "Queen Bed", qty: 1 }];
+  }
+
+  return bedType.split(/\s*\+\s*/).map((part) => {
+    const trimmed = part.trim();
+    const counted = trimmed.match(/^(\d+)\s+(.+)$/i);
+    let rawType = counted ? counted[2] : trimmed;
+    const qty = counted ? Number(counted[1]) : 1;
+
+    rawType = rawType
+      .replace(/Beds$/i, "Bed")
+      .replace(/King'?s Bed/i, "King Bed")
+      .replace(/^1\s+/i, "");
+
+    let type = BED_OPTIONS.find((opt) => opt.toLowerCase() === rawType.toLowerCase());
+    if (!type) {
+      if (/king/i.test(rawType)) type = "King Bed";
+      else if (/queen/i.test(rawType)) type = "Queen Bed";
+      else if (/double/i.test(rawType)) type = "Double Bed";
+      else if (/single/i.test(rawType)) type = "Single Bed";
+      else type = "Queen Bed";
+    }
+
+    return { type, qty: qty > 0 ? qty : 1 };
+  });
+}
 
 export function Rooms() {
   const { user } = useAuth();
@@ -13,38 +178,153 @@ export function Rooms() {
     roomsList, setRoomsList, 
     reservationsList, setReservationsList, 
     individualRoomsList, setIndividualRoomsList,
+    blacklistedGuestIds = [],
     triggerToast 
   } = useOutletContext();
   
   const [filterType, setFilterType] = useState("All");
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
+  const [showGuestSuggestions, setShowGuestSuggestions] = useState(false);
+  const [bookingSuccess, setBookingSuccess] = useState(null);
   
   // Book modal form state
-  const [guestName, setGuestName] = useState("");
-  const [duration, setDuration] = useState(2);
-  const [checkIn, setCheckIn] = useState("May 15, 2026");
+  const [bookForm, setBookForm] = useState(emptyBookForm);
 
+  const updateBookField = (field, value) => {
+    setBookForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const registeredGuests = useMemo(() => {
+    const map = new Map();
+
+    const upsert = (profile) => {
+      const name = (profile.guestName || "").trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      const next = {
+        guestId: profile.guestId || "",
+        guestName: name,
+        phone: profile.phone || "",
+        email: profile.email || "",
+        idDocument: profile.idDocument || "",
+        nationality: profile.nationality || "",
+        emergencyContactName: profile.emergencyContactName || "",
+        emergencyContactPhone: profile.emergencyContactPhone || "",
+        adults: profile.adults != null ? Number(profile.adults) : undefined,
+        children: profile.children != null ? Number(profile.children) : undefined,
+        vehicleNumbers:
+          Array.isArray(profile.vehicleNumbers) && profile.vehicleNumbers.length
+            ? profile.vehicleNumbers
+            : profile.vehicleNumber
+              ? [profile.vehicleNumber]
+              : [""],
+      };
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, next);
+      } else {
+        map.set(key, {
+          guestId: existing.guestId || next.guestId,
+          guestName: existing.guestName || next.guestName,
+          phone: existing.phone || next.phone,
+          email: existing.email || next.email,
+          idDocument: existing.idDocument || next.idDocument,
+          nationality: existing.nationality || next.nationality,
+          emergencyContactName: existing.emergencyContactName || next.emergencyContactName,
+          emergencyContactPhone: existing.emergencyContactPhone || next.emergencyContactPhone,
+          adults: existing.adults != null ? existing.adults : next.adults,
+          children: existing.children != null ? existing.children : next.children,
+          vehicleNumbers:
+            existing.vehicleNumbers?.some((v) => v?.trim())
+              ? existing.vehicleNumbers
+              : next.vehicleNumbers,
+        });
+      }
+    };
+
+    demoHotelGuests.forEach(upsert);
+    reservationsList.forEach(upsert);
+
+    return Array.from(map.values()).sort((a, b) => a.guestName.localeCompare(b.guestName));
+  }, [reservationsList]);
+
+  const guestSuggestions = useMemo(() => {
+    const q = bookForm.guestName.trim().toLowerCase();
+    if (q.length < 1) return [];
+    return registeredGuests
+      .filter((g) => g.guestName.toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [bookForm.guestName, registeredGuests]);
+
+  const blacklistSet = useMemo(() => new Set(blacklistedGuestIds), [blacklistedGuestIds]);
+  const isGuestBlacklisted = (guestId) => !!guestId && blacklistSet.has(guestId);
+  const bookingGuestBlacklisted = useMemo(() => {
+    const name = bookForm.guestName.trim().toLowerCase();
+    if (!name) return false;
+    const match = registeredGuests.find((g) => g.guestName.toLowerCase() === name);
+    return match ? isGuestBlacklisted(match.guestId) : false;
+  }, [bookForm.guestName, registeredGuests, blacklistSet]);
+
+  const selectPastGuest = (guest) => {
+    setBookForm((prev) => ({
+      ...prev,
+      guestName: guest.guestName,
+      email: guest.email || "",
+      idDocument: guest.idDocument || "",
+      nationality: guest.nationality || "",
+      emergencyContactName: guest.emergencyContactName || "",
+      emergencyContactPhone: guest.emergencyContactPhone || guest.phone || "",
+      adults: guest.adults != null ? Number(guest.adults) : prev.adults,
+      children: guest.children != null ? Number(guest.children) : prev.children,
+      vehicleNumbers:
+        guest.vehicleNumbers?.length && guest.vehicleNumbers.some((v) => v?.trim())
+          ? [...guest.vehicleNumbers]
+          : [""],
+    }));
+    setShowGuestSuggestions(false);
+  };
+
+  const updateVehicle = (index, value) => {
+    setBookForm((prev) => ({
+      ...prev,
+      vehicleNumbers: prev.vehicleNumbers.map((v, i) => (i === index ? value : v)),
+    }));
+  };
+
+  const addVehicle = () => {
+    setBookForm((prev) => ({
+      ...prev,
+      vehicleNumbers: [...prev.vehicleNumbers, ""],
+    }));
+  };
+
+  const removeVehicle = (index) => {
+    setBookForm((prev) => ({
+      ...prev,
+      vehicleNumbers:
+        prev.vehicleNumbers.length <= 1
+          ? prev.vehicleNumbers
+          : prev.vehicleNumbers.filter((_, i) => i !== index),
+    }));
+  };
   // Create Room modal form state
   const [isAddRoomOpen, setIsAddRoomOpen] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomPrice, setNewRoomPrice] = useState(15000);
   const [newRoomGuests, setNewRoomGuests] = useState(2);
   const [newRoomSize, setNewRoomSize] = useState(25);
-  const [newRoomBed, setNewRoomBed] = useState("Queen Bed");
+  const [newRoomBeds, setNewRoomBeds] = useState([{ type: "Queen Bed", qty: 1 }]);
+  const [newRoomFacilities, setNewRoomFacilities] = useState([]);
   const [newRoomDesc, setNewRoomDesc] = useState("");
   const [newRoomImage, setNewRoomImage] = useState("");
 
   // Edit Room Type state
   const [isEditRoomTypeOpen, setIsEditRoomTypeOpen] = useState(false);
   const [editingRoomType, setEditingRoomType] = useState(null);
+  const [editModalTab, setEditModalTab] = useState("details"); // "details" | "directory"
 
-  // Inventory Table filters & add physical room modal & custom delete modal
-  const [tableFilter, setTableFilter] = useState("All");
-  const [isAddPhysRoomOpen, setIsAddPhysRoomOpen] = useState(false);
-  const [physRoomTypeSelect, setPhysRoomTypeSelect] = useState("Standard");
-
-  // Custom Delete warning state
+  // Add physical room modal & custom delete modal
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [roomToDelete, setRoomToDelete] = useState(null);
 
@@ -78,49 +358,109 @@ export function Rooms() {
 
   const getAvailableCount = (typeName) => {
     return individualRoomsList.filter(
-      (r) => r.type.toLowerCase() === typeName.toLowerCase() && r.status === "Available"
+      (r) => r.type.toLowerCase() === typeName.toLowerCase() && isRoomBookable(r.status)
     ).length;
   };
 
+  const availableRoomsForBooking = useMemo(() => {
+    if (!selectedRoom) return [];
+    return individualRoomsList
+      .filter(
+        (r) =>
+          r.type.toLowerCase() === selectedRoom.name.toLowerCase() &&
+          isRoomBookable(r.status)
+      )
+      .sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber)));
+  }, [individualRoomsList, selectedRoom]);
+
   const handleBookClick = (room) => {
     setSelectedRoom(room);
+    const available = individualRoomsList
+      .filter(
+        (r) =>
+          r.type.toLowerCase() === room.name.toLowerCase() &&
+          isRoomBookable(r.status)
+      )
+      .sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber)));
+    setBookForm({
+      ...emptyBookForm(),
+      assignedRoomId: available[0]?.id || "",
+    });
+    setShowGuestSuggestions(false);
     setIsBookModalOpen(true);
   };
 
   const handleConfirmBook = (e) => {
     e.preventDefault();
-    if (!guestName) return;
+    if (!bookForm.guestName.trim()) return;
+    if (!bookForm.assignedRoomId) {
+      triggerToast("housekeeping", "Select a Room", "Choose an available room before booking");
+      return;
+    }
+    if (!bookForm.checkInDate) {
+      triggerToast("housekeeping", "Check-in Date", "Please select a check-in date");
+      return;
+    }
 
-    const checkInDate = new Date(checkIn);
+    const physicalRoom = individualRoomsList.find((r) => r.id === bookForm.assignedRoomId);
+    if (!physicalRoom || !isRoomBookable(physicalRoom.status)) {
+      triggerToast("housekeeping", "Room Unavailable", "That room is no longer available");
+      return;
+    }
+
+    const bookedAt = new Date();
+    const checkInDate = parseBookCheckInDate(bookForm.checkInDate);
     const checkOutDate = new Date(checkInDate);
-    checkOutDate.setDate(checkInDate.getDate() + Number(duration));
-    const formattedCheckOut = checkOutDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    
+    checkOutDate.setDate(checkInDate.getDate() + Number(bookForm.duration));
+    const formattedCheckOut =
+      formatDisplayDate(checkOutDate) + " · 11:00 AM";
+
+    // UI collects date only; record the exact booking-completion time on check-in
+    const checkInValue = `${formatDisplayDate(bookForm.checkInDate)} · ${formatDisplayTime(bookedAt)}`;
+
+    const guestId = resolveBookingGuestId(bookForm.guestName, reservationsList);
     const bookingId = "LG-" + Math.floor(10000 + Math.random() * 90000);
+    const vehicles = bookForm.vehicleNumbers.map((v) => v.trim()).filter(Boolean);
+    const past = registeredGuests.find(
+      (g) => g.guestName.toLowerCase() === bookForm.guestName.trim().toLowerCase()
+    );
+    const roomLabel = `${selectedRoom.name} ${physicalRoom.roomNumber}`;
     const newRes = {
       id: `res-${Date.now()}`,
-      guestName,
+      guestId,
+      guestName: bookForm.guestName.trim(),
       bookingId,
-      room: `${selectedRoom.name} Room`,
+      room: roomLabel,
       request: "None",
-      duration: Number(duration),
-      checkIn,
+      duration: Number(bookForm.duration),
+      checkIn: checkInValue,
       checkOut: formattedCheckOut,
-      status: "Confirmed",
+      status: "Pending",
+      bookedAt: bookedAt.toISOString(),
+      adults: Math.max(1, Number(bookForm.adults) || 1),
+      children: Math.max(0, Number(bookForm.children) || 0),
+      email: (bookForm.email || past?.email || "").trim(),
+      phone: past?.phone || "",
+      idDocument: bookForm.idDocument.trim(),
+      nationality: bookForm.nationality.trim(),
+      emergencyContactName: bookForm.emergencyContactName.trim(),
+      emergencyContactPhone: bookForm.emergencyContactPhone.trim(),
+      vehicleNumbers: vehicles,
+      complaints: [],
+      bookedBy: resolveBookedByName(user),
     };
 
     setReservationsList(prev => [newRes, ...prev]);
-    
-    const targetRoom = individualRoomsList.find(r => r.type.toLowerCase() === selectedRoom.name.toLowerCase() && r.status === "Available");
-    if (targetRoom) {
-      setIndividualRoomsList(prev => prev.map(r => r.id === targetRoom.id ? { ...r, status: "Unavailable" } : r));
-    }
+    setIndividualRoomsList((prev) =>
+      prev.map((r) =>
+        r.id === physicalRoom.id ? { ...r, status: "Reserved" } : r
+      )
+    );
 
-    triggerToast("booking", "Room Booked Successfully!", `${guestName} - Room: ${selectedRoom.name} (${duration} nights)`);
-    
-    setGuestName("");
-    setDuration(2);
+    setBookForm(emptyBookForm());
+    setShowGuestSuggestions(false);
     setIsBookModalOpen(false);
+    setBookingSuccess(newRes);
   };
 
   const handleCreateRoomType = (e) => {
@@ -136,7 +476,8 @@ export function Rooms() {
       price: Number(newRoomPrice || 15000),
       guests: Number(newRoomGuests || 2),
       size: Number(newRoomSize || 25),
-      bedType: newRoomBed || "Queen Bed",
+      bedType: formatBedsLabel(newRoomBeds),
+      facilities: newRoomFacilities.filter(Boolean),
       description: newRoomDesc || "Luxury room featuring premium layout and standard guest comforts.",
       status: "Available",
       image: finalImage,
@@ -154,7 +495,8 @@ export function Rooms() {
     setNewRoomPrice(15000);
     setNewRoomGuests(2);
     setNewRoomSize(25);
-    setNewRoomBed("Queen Bed");
+    setNewRoomBeds([{ type: "Queen Bed", qty: 1 }]);
+    setNewRoomFacilities([]);
     setNewRoomDesc("");
     setNewRoomImage("");
   };
@@ -165,9 +507,13 @@ export function Rooms() {
     setNewRoomPrice(roomType.price);
     setNewRoomGuests(roomType.guests);
     setNewRoomSize(roomType.size);
-    setNewRoomBed(roomType.bedType);
+    setNewRoomBeds(parseBeds(roomType.bedType));
+    setNewRoomFacilities(
+      Array.isArray(roomType.facilities) ? [...roomType.facilities] : []
+    );
     setNewRoomDesc(roomType.description);
     setNewRoomImage(roomType.image);
+    setEditModalTab("details");
     setIsEditRoomTypeOpen(true);
   };
 
@@ -184,7 +530,8 @@ export function Rooms() {
           price: Number(newRoomPrice),
           guests: Number(newRoomGuests),
           size: Number(newRoomSize),
-          bedType: newRoomBed,
+          bedType: formatBedsLabel(newRoomBeds),
+          facilities: newRoomFacilities.filter(Boolean),
           description: newRoomDesc,
           image: newRoomImage,
         };
@@ -209,36 +556,175 @@ export function Rooms() {
     setNewRoomPrice(15000);
     setNewRoomGuests(2);
     setNewRoomSize(25);
-    setNewRoomBed("Queen Bed");
+    setNewRoomBeds([{ type: "Queen Bed", qty: 1 }]);
+    setNewRoomFacilities([]);
     setNewRoomDesc("");
     setNewRoomImage("");
   };
 
-  const handleAddPhysicalRoomSubmit = (e) => {
-    e.preventDefault();
-    const nextRoomNo = generateNextRoomNumber(physRoomTypeSelect);
-    
+  const updateBedRow = (index, field, value) => {
+    setNewRoomBeds((prev) =>
+      prev.map((bed, i) => (i === index ? { ...bed, [field]: value } : bed))
+    );
+  };
+
+  const addBedRow = () => {
+    setNewRoomBeds((prev) => [...prev, { type: "Queen Bed", qty: 1 }]);
+  };
+
+  const removeBedRow = (index) => {
+    setNewRoomBeds((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+  };
+
+  const updateFacilityRow = (index, value) => {
+    setNewRoomFacilities((prev) =>
+      prev.map((f, i) => (i === index ? value : f))
+    );
+  };
+
+  const addFacilityRow = () => {
+    const used = new Set(newRoomFacilities.filter(Boolean));
+    const next = FACILITY_OPTIONS.find((opt) => !used.has(opt)) || FACILITY_OPTIONS[0];
+    setNewRoomFacilities((prev) => [...prev, next]);
+  };
+
+  const removeFacilityRow = (index) => {
+    setNewRoomFacilities((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const renderBedTypeEditor = (focusClass = "focus:border-blue-500") => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-[10px] text-gray-500 font-semibold">Bed Type</label>
+        <button
+          type="button"
+          onClick={addBedRow}
+          className="inline-flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-600 border border-purple-100 font-bold text-[9px] uppercase tracking-wide px-2.5 py-1.5 rounded-xl transition-all cursor-pointer shadow-sm"
+        >
+          <Plus size={10} /> Add Bed
+        </button>
+      </div>
+      <div className="space-y-2">
+        {newRoomBeds.map((bed, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <select
+              value={bed.type}
+              onChange={(e) => updateBedRow(index, "type", e.target.value)}
+              className={`flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-700 outline-none focus:bg-white ${focusClass} transition-colors cursor-pointer`}
+            >
+              {BED_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min="1"
+              value={bed.qty}
+              onChange={(e) => updateBedRow(index, "qty", Math.max(1, Number(e.target.value) || 1))}
+              className={`w-16 bg-gray-50 border border-gray-200 rounded-xl px-2 py-2.5 text-xs text-gray-800 outline-none focus:bg-white ${focusClass} transition-colors text-center`}
+              title="Quantity"
+            />
+            <button
+              type="button"
+              onClick={() => removeBedRow(index)}
+              disabled={newRoomBeds.length <= 1}
+              className={`p-2 rounded-xl transition-colors ${
+                newRoomBeds.length <= 1
+                  ? "text-gray-300 cursor-not-allowed"
+                  : "text-red-500 hover:bg-red-50 cursor-pointer"
+              }`}
+              title="Remove bed"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderFacilitiesEditor = (focusClass = "focus:border-blue-500") => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-[10px] text-gray-500 font-semibold">Facilities</label>
+        <button
+          type="button"
+          onClick={addFacilityRow}
+          disabled={newRoomFacilities.length >= FACILITY_OPTIONS.length}
+          className={`inline-flex items-center gap-1 border font-bold text-[9px] uppercase tracking-wide px-2.5 py-1.5 rounded-xl transition-all shadow-sm ${
+            newRoomFacilities.length >= FACILITY_OPTIONS.length
+              ? "bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed"
+              : "bg-purple-50 hover:bg-purple-100 text-purple-600 border-purple-100 cursor-pointer"
+          }`}
+        >
+          <Plus size={10} /> Add Facility
+        </button>
+      </div>
+      {newRoomFacilities.length === 0 ? (
+        <p className="text-[10px] text-gray-400 font-medium py-1">
+          No facilities added yet. Use Add Facility to include TV, bathtub, jacuzzi, and more.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {newRoomFacilities.map((facility, index) => {
+            const usedElsewhere = new Set(
+              newRoomFacilities.filter((_, i) => i !== index && _)
+            );
+            return (
+              <div key={index} className="flex items-center gap-2">
+                <select
+                  value={facility}
+                  onChange={(e) => updateFacilityRow(index, e.target.value)}
+                  className={`flex-1 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-700 outline-none focus:bg-white ${focusClass} transition-colors cursor-pointer`}
+                >
+                  {FACILITY_OPTIONS.filter(
+                    (opt) => opt === facility || !usedElsewhere.has(opt)
+                  ).map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => removeFacilityRow(index)}
+                  className="p-2 rounded-xl transition-colors text-red-500 hover:bg-red-50 cursor-pointer"
+                  title="Remove facility"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const handleAddPhysicalRoom = (typeName) => {
+    if (!typeName) return;
+    const nextRoomNo = generateNextRoomNumber(typeName);
     const newPhysRoom = {
       id: `pr-${Date.now()}`,
       roomNumber: nextRoomNo,
-      type: physRoomTypeSelect,
-      status: "Available"
+      type: typeName,
+      status: "Available",
     };
-
-    setIndividualRoomsList(prev => [...prev, newPhysRoom]);
-    setIsAddPhysRoomOpen(false);
-    triggerToast("booking", "Room Registered", `Room ${nextRoomNo} (${physRoomTypeSelect}) added dynamically.`);
+    setIndividualRoomsList((prev) => [...prev, newPhysRoom]);
+    triggerToast("booking", "Room Registered", `Room ${nextRoomNo} (${typeName}) added to directory.`);
   };
 
-  const handleToggleRoomStatus = (id) => {
-    setIndividualRoomsList(prev => prev.map(r => {
-      if (r.id === id) {
-        const nextStatus = r.status === "Available" ? "Unavailable" : "Available";
-        triggerToast("housekeeping", "Room Status Toggled", `Room ${r.roomNumber} set to ${nextStatus}`);
+  const handleSetRoomStatus = (id, status) => {
+    const nextStatus = normalizeRoomStatus(status);
+    setIndividualRoomsList((prev) =>
+      prev.map((r) => {
+        if (r.id !== id) return r;
+        triggerToast(
+          "housekeeping",
+          "Room Status Updated",
+          `Room ${r.roomNumber} set to ${nextStatus}`
+        );
         return { ...r, status: nextStatus };
-      }
-      return r;
-    }));
+      })
+    );
   };
 
   // Trigger custom delete warning modal
@@ -273,9 +759,9 @@ export function Rooms() {
       ? roomsList.filter(r => r.name === "Standard" || r.name === "Deluxe" || r.name === "Suite")
       : roomsList.filter(r => r.name.toLowerCase() === filterType.toLowerCase());
 
-  const filteredTableRooms = tableFilter === "All"
-    ? individualRoomsList
-    : individualRoomsList.filter(r => r.type.toLowerCase() === tableFilter.toLowerCase());
+  const editTypeRooms = editingRoomType
+    ? individualRoomsList.filter(r => r.type.toLowerCase() === editingRoomType.name.toLowerCase())
+    : [];
 
   return (
     <div className="p-5 space-y-6 overflow-y-auto h-full bg-gray-50/50 w-full">
@@ -290,7 +776,17 @@ export function Rooms() {
         <div className="flex items-center gap-3">
           {!isReception && (
           <button 
-            onClick={() => setIsAddRoomOpen(true)}
+            onClick={() => {
+              setNewRoomName("");
+              setNewRoomPrice(15000);
+              setNewRoomGuests(2);
+              setNewRoomSize(25);
+              setNewRoomBeds([{ type: "Queen Bed", qty: 1 }]);
+              setNewRoomFacilities([]);
+              setNewRoomDesc("");
+              setNewRoomImage("");
+              setIsAddRoomOpen(true);
+            }}
             className="flex items-center gap-1.5 bg-blue-500 hover:bg-blue-600 text-white text-[10px] font-semibold px-4.5 py-2.5 rounded-full shadow-md shadow-blue-500/10 transition-all hover:-translate-y-0.5 active:translate-y-0 shrink-0 cursor-pointer"
           >
             <Plus size={12} /> Add Room Type
@@ -345,7 +841,7 @@ export function Rooms() {
                       <p className="text-[10px] text-gray-400 font-medium capitalize mt-0.5">{room.type}</p>
                     </div>
                     <p className="text-base font-bold text-gray-900 font-sans">
-                      ${nightlyPrice} <span className="text-[10px] text-gray-400 font-normal">/night</span>
+                      {fmtCurrency(nightlyPrice)} <span className="text-[10px] text-gray-400 font-normal">/night</span>
                     </p>
                   </div>
 
@@ -362,6 +858,24 @@ export function Rooms() {
                       <Bed size={10} className="text-gray-400" /> {room.bedType}
                     </span>
                   </div>
+
+                  {Array.isArray(room.facilities) && room.facilities.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                      {room.facilities.slice(0, 4).map((f) => (
+                        <span
+                          key={f}
+                          className="text-[9px] font-bold text-purple-600 bg-purple-50 border border-purple-100 px-2 py-0.5 rounded-md"
+                        >
+                          {f}
+                        </span>
+                      ))}
+                      {room.facilities.length > 4 && (
+                        <span className="text-[9px] font-bold text-gray-400 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-md">
+                          +{room.facilities.length - 4}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <p className="text-[10px] text-gray-400 leading-relaxed mt-2.5 line-clamp-3">
                     {room.description}
@@ -397,167 +911,314 @@ export function Rooms() {
         })}
       </div>
 
-      {/* Room Directory — hidden for Reception role */}
-      {!isReception && (
-      <div className="bg-white border border-gray-100 rounded-3xl p-5 shadow-sm space-y-4">
-        
-        {/* Table Header: Title & Filter controls & Modal Add Room button */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-50 pb-4">
-          <div>
-            <h3 className="text-gray-800 text-sm font-semibold">Room Directory</h3>
-            <p className="text-[10px] text-gray-400 mt-0.5">Control availability and delete rooms.</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Filter Dropdown */}
-            <div className="relative">
-              <select 
-                value={tableFilter} 
-                onChange={(e) => setTableFilter(e.target.value)}
-                className="text-[10px] border border-gray-150 bg-gray-50 rounded-xl pl-3 pr-8 py-2 outline-none font-semibold text-gray-500 hover:bg-gray-100/50 focus:bg-white focus:border-amber-400 focus:ring-0 appearance-none cursor-pointer shadow-sm transition-all"
-              >
-                <option value="All">All Room Types</option>
-                {roomsList.map(type => <option key={type.name} value={type.name}>{type.name} Room</option>)}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
-                <ChevronDown size={10} />
+      {/* Book Room Modal */}
+      {isBookModalOpen && selectedRoom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 sm:p-10">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => {
+              setIsBookModalOpen(false);
+              setShowGuestSuggestions(false);
+            }}
+          />
+          <div className="bg-white border border-gray-100 rounded-[28px] shadow-2xl relative z-10 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-gray-700">
+            <div className="px-6 sm:px-8 pt-6 pb-4 border-b border-gray-100 shrink-0">
+              <div className="flex justify-between items-start">
+                <div>
+                  <h3 className="text-gray-900 text-base font-bold tracking-tight">
+                    Book {selectedRoom.name} Room
+                  </h3>
+                  <p className="text-[10px] text-gray-400 font-medium mt-0.5">
+                    Guest details and stay information
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBookModalOpen(false);
+                    setShowGuestSuggestions(false);
+                  }}
+                  className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
               </div>
             </div>
 
-            {/* Dynamic Total Rooms Label */}
-            <span className="text-[10px] font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 shrink-0">
-              Total Rooms: {individualRoomsList.length}
-            </span>
+            <form onSubmit={handleConfirmBook} className="flex-1 overflow-y-auto flex flex-col min-h-0">
+              <div className="px-6 sm:px-8 py-6 space-y-4 flex-1">
+                <div className="relative">
+                  <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                    Guest Name
+                  </label>
+                  <input
+                    type="text"
+                    value={bookForm.guestName}
+                    onChange={(e) => {
+                      updateBookField("guestName", e.target.value);
+                      setShowGuestSuggestions(true);
+                    }}
+                    onFocus={() => setShowGuestSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowGuestSuggestions(false), 150)}
+                    placeholder="Start typing to find a past guest…"
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                    required
+                    autoComplete="off"
+                  />
+                  {showGuestSuggestions && guestSuggestions.length > 0 && (
+                    <ul className="absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden max-h-40 overflow-y-auto">
+                      {guestSuggestions.map((guest) => (
+                        <li key={guest.guestName}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => selectPastGuest(guest)}
+                            className="w-full text-left px-4 py-2.5 text-xs text-gray-800 hover:bg-purple-50 hover:text-purple-700 transition-colors cursor-pointer"
+                          >
+                            <span className="font-semibold inline-flex items-center gap-1.5">
+                              {guest.guestName}
+                              {isGuestBlacklisted(guest.guestId) && (
+                                <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-md border text-red-700 bg-red-50 border-red-200">
+                                  <Ban size={9} /> Blacklisted
+                                </span>
+                              )}
+                            </span>
+                            {(guest.nationality || guest.idDocument) && (
+                              <span className="block text-[10px] text-gray-400 mt-0.5">
+                                {[guest.nationality, guest.idDocument].filter(Boolean).join(" · ")}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
-            {/* Modal-based Add Room button */}
-            <button 
-              onClick={() => setIsAddPhysRoomOpen(true)}
-              className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[9px] uppercase px-3 py-2 rounded-xl shadow-sm transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <Plus size={10} /> Add Room
-            </button>
-          </div>
-        </div>
+                {bookingGuestBlacklisted && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/70 px-3.5 py-2.5">
+                    <ShieldAlert size={16} className="text-red-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold text-red-700">Blacklisted Guest</p>
+                      <p className="text-[10px] text-red-600/80 font-medium mt-0.5">
+                        This guest is flagged as blacklisted. Proceed with caution before confirming the booking.
+                      </p>
+                    </div>
+                  </div>
+                )}
 
-        {/* Room Table Grid - Centered Alignment */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-center text-xs border-collapse">
-            <thead>
-              <tr className="bg-gray-100/75 border-b border-gray-200 text-gray-700 font-bold uppercase tracking-wider text-[11px] text-center">
-                <th className="py-3 px-4 text-center">Room Number</th>
-                <th className="py-3 px-4 text-center">Room Type</th>
-                <th className="py-3 px-4 text-center">Availability</th>
-                <th className="py-3 px-4 text-center">Delete</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 text-gray-700 font-medium text-center">
-              {filteredTableRooms.length === 0 ? (
-                <tr>
-                  <td colSpan="4" className="py-6 text-center text-gray-400">No physical rooms match the filter</td>
-                </tr>
-              ) : (
-                filteredTableRooms.map((room) => (
-                  <tr key={room.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="py-3 px-4 font-bold text-gray-900 font-sans text-center">Room {room.roomNumber}</td>
-                    <td className="py-3 px-4 text-gray-500 font-semibold text-center">{room.type} Room</td>
-                    
-                    {/* Centered Availability Switch Slider */}
-                    <td className="py-3 px-4 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleRoomStatus(room.id)}
-                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            room.status === "Available" ? "bg-emerald-500" : "bg-gray-200"
-                          }`}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                              room.status === "Available" ? "translate-x-4" : "translate-x-0"
-                            }`}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Check-in Date
+                    </label>
+                    <DateFilter
+                      variant="field"
+                      value={bookForm.checkInDate}
+                      onChange={(date) => updateBookField("checkInDate", date)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Nights
+                    </label>
+                    <input
+                      type="number"
+                      value={bookForm.duration}
+                      onChange={(e) => updateBookField("duration", e.target.value)}
+                      min="1"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={bookForm.email}
+                    onChange={(e) => updateBookField("email", e.target.value)}
+                    placeholder="guest@email.com"
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Adults *
+                    </label>
+                    <input
+                      type="number"
+                      value={bookForm.adults}
+                      onChange={(e) =>
+                        updateBookField("adults", Math.max(1, Number(e.target.value) || 1))
+                      }
+                      min="1"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Children
+                    </label>
+                    <input
+                      type="number"
+                      value={bookForm.children}
+                      onChange={(e) =>
+                        updateBookField("children", Math.max(0, Number(e.target.value) || 0))
+                      }
+                      min="0"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      NIC or Passport
+                    </label>
+                    <input
+                      type="text"
+                      value={bookForm.idDocument}
+                      onChange={(e) => updateBookField("idDocument", e.target.value)}
+                      placeholder="e.g. 199012345678 or N1234567"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Nationality
+                    </label>
+                    <input
+                      type="text"
+                      value={bookForm.nationality}
+                      onChange={(e) => updateBookField("nationality", e.target.value)}
+                      placeholder="e.g. Sri Lankan"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Emergency Contact Name
+                    </label>
+                    <input
+                      type="text"
+                      value={bookForm.emergencyContactName}
+                      onChange={(e) => updateBookField("emergencyContactName", e.target.value)}
+                      placeholder="e.g. Maria Jussy"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Emergency Contact Number
+                    </label>
+                    <input
+                      type="text"
+                      value={bookForm.emergencyContactPhone}
+                      onChange={(e) => updateBookField("emergencyContactPhone", e.target.value)}
+                      placeholder="e.g. +94 77 000 0000"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">
+                      Assign Room *
+                    </label>
+                    {availableRoomsForBooking.length === 0 ? (
+                      <div className="w-full bg-rose-50/60 border border-rose-100 rounded-xl px-4 py-2.5 text-xs text-rose-600 font-semibold">
+                        No available rooms for this type right now
+                      </div>
+                    ) : (
+                      <select
+                        value={bookForm.assignedRoomId}
+                        onChange={(e) => updateBookField("assignedRoomId", e.target.value)}
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors cursor-pointer"
+                        required
+                      >
+                        <option value="">Select available room…</option>
+                        {availableRoomsForBooking.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Room {r.roomNumber}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider">
+                        Vehicle Number
+                      </label>
+                      <button
+                        type="button"
+                        onClick={addVehicle}
+                        className="inline-flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-600 border border-purple-100 font-bold text-[9px] uppercase tracking-wide px-2.5 py-1.5 rounded-xl transition-all cursor-pointer shadow-sm"
+                      >
+                        <Plus size={10} /> Add Vehicle
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {bookForm.vehicleNumbers.map((vehicle, index) => (
+                        <div key={index} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={vehicle}
+                            onChange={(e) => updateVehicle(index, e.target.value)}
+                            placeholder="e.g. WP CAB-1234"
+                            className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
                           />
-                        </button>
-                        <span className={`text-[9px] font-semibold tracking-wider uppercase ${
-                          room.status === "Available" ? "text-emerald-600" : "text-gray-400"
-                        }`}>
-                          {room.status === "Available" ? "Active" : "Blocked"}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Centered RED Delete Button in separate column */}
-                    <td className="py-3 px-4 text-center">
-                      <div className="flex items-center justify-center">
-                        <button
-                          onClick={() => triggerDeleteConfirm(room)}
-                          className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-lg transition-colors cursor-pointer"
-                          title="Delete physical room"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      )} {/* end !isReception Room Directory */}
-
-      {/* Book Room Modal - Light Themed */}
-      {isBookModalOpen && selectedRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setIsBookModalOpen(false)} />
-          <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-2xl relative z-10 w-full max-w-sm">
-            <h3 className="text-gray-900 text-sm font-semibold mb-4">Book {selectedRoom.name} Room</h3>
-            <form onSubmit={handleConfirmBook} className="space-y-3">
-              <div>
-                <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Guest Name</label>
-                <input 
-                  type="text" 
-                  value={guestName} 
-                  onChange={(e) => setGuestName(e.target.value)} 
-                  placeholder="e.g. Angela Corn" 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-all"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Check-in Date</label>
-                  <input 
-                    type="text" 
-                    value={checkIn} 
-                    onChange={(e) => setCheckIn(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-all font-sans"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 uppercase tracking-wider mb-1">Nights</label>
-                  <input 
-                    type="number" 
-                    value={duration} 
-                    onChange={(e) => setDuration(e.target.value)} 
-                    min="1"
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-all"
-                  />
+                          {bookForm.vehicleNumbers.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeVehicle(index)}
+                              className="shrink-0 p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
+                              aria-label="Remove vehicle"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="border-t border-gray-50 pt-4 mt-4 flex gap-2 justify-end">
-                <button 
-                  type="button" 
-                  onClick={() => setIsBookModalOpen(false)}
-                  className="px-3.5 py-2 text-xs text-gray-500 hover:text-gray-800 rounded-xl hover:bg-gray-50 transition-all"
+              <div className="px-6 sm:px-8 py-4 border-t border-gray-100 flex gap-2 justify-end shrink-0 bg-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBookModalOpen(false);
+                    setShowGuestSuggestions(false);
+                  }}
+                  className="px-4 py-2.5 text-xs text-gray-500 hover:text-gray-800 rounded-full hover:bg-gray-50 transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit"
-                  className="bg-blue-500 hover:bg-blue-600 text-white font-medium text-xs px-4 py-2 rounded-xl shadow-md transition-all"
+                  disabled={!bookForm.assignedRoomId || availableRoomsForBooking.length === 0}
+                  className={`font-semibold px-5 py-2.5 rounded-full text-xs transition-colors shadow-md ${
+                    !bookForm.assignedRoomId || availableRoomsForBooking.length === 0
+                      ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                      : "bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+                  }`}
                 >
                   Confirm Booking
                 </button>
@@ -567,262 +1228,128 @@ export function Rooms() {
         </div>
       )}
 
-      {/* Add New Room Type Modal - Light Themed to match web application style */}
+      {/* Add New Room Type Modal — matches default wide popup style */}
       {isAddRoomOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 sm:p-10">
           <div className="fixed inset-0 bg-black/40" onClick={() => setIsAddRoomOpen(false)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-sm text-gray-700">
-            <div className="flex justify-between items-center mb-5 border-b border-gray-50 pb-3">
-              <h3 className="text-gray-900 text-sm font-semibold tracking-wide">Add New Room Type</h3>
-              <button onClick={() => setIsAddRoomOpen(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
-                <X size={16} />
-              </button>
-            </div>
-            
-            <form onSubmit={handleCreateRoomType} className="space-y-4">
-              
-              {/* Item Photo Selector replica */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">Item Photo</label>
-                <div 
-                  onClick={triggerMockPhotoUpload}
-                  className="border border-dashed border-gray-200 hover:border-blue-500 bg-gray-50/50 rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
-                >
-                  {newRoomImage ? (
-                    <div className="relative w-full h-24 rounded-lg overflow-hidden">
-                      <img src={newRoomImage} alt="Preview" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity">Change Image</div>
-                    </div>
-                  ) : (
-                    <>
-                      <ImageIcon size={22} className="text-gray-400 group-hover:text-blue-500 transition-colors" />
-                      <div>
-                        <p className="text-xs text-gray-600 font-semibold">Click to upload photo</p>
-                        <p className="text-[9px] text-gray-400 mt-0.5">JPG, PNG, WEBP</p>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Name * Input */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold mb-1">Name *</label>
-                <input 
-                  type="text" 
-                  value={newRoomName} 
-                  onChange={(e) => setNewRoomName(e.target.value)} 
-                  placeholder="e.g. Executive Premium Suite" 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors placeholder-gray-400"
-                  required
-                />
-              </div>
-
-              {/* Price & Category Grid */}
-              <div className="grid grid-cols-2 gap-3.5">
+          <div className="bg-white border border-gray-100 rounded-[28px] shadow-2xl relative z-10 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-gray-700">
+            <div className="px-6 sm:px-8 pt-6 pb-4 border-b border-gray-100 shrink-0">
+              <div className="flex justify-between items-start">
                 <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Price (Rs.) *</label>
-                  <input 
-                    type="number" 
-                    value={newRoomPrice} 
-                    onChange={(e) => setNewRoomPrice(e.target.value)} 
-                    placeholder="e.g. 15000"
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors placeholder-gray-400"
-                    required
-                  />
+                  <h3 className="text-gray-900 text-base font-bold tracking-tight">Add New Room Type</h3>
+                  <p className="text-[10px] text-gray-400 font-medium mt-0.5">Create a category and configure room details</p>
                 </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Category</label>
-                  <select 
-                    value={newRoomBed}
-                    onChange={(e) => setNewRoomBed(e.target.value)}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-700 outline-none focus:bg-white focus:border-blue-500 transition-colors cursor-pointer"
-                  >
-                    <option value="Queen Bed">Queen Bed</option>
-                    <option value="King Bed">King Bed</option>
-                    <option value="Double Bed">Double Bed</option>
-                    <option value="Single Bed">Single Bed</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Room Stats */}
-              <div className="grid grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Max Occupants</label>
-                  <input 
-                    type="number" 
-                    value={newRoomGuests} 
-                    onChange={(e) => setNewRoomGuests(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Room Size (m²)</label>
-                  <input 
-                    type="number" 
-                    value={newRoomSize} 
-                    onChange={(e) => setNewRoomSize(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 font-sans"
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold mb-1">Description</label>
-                <textarea 
-                  value={newRoomDesc} 
-                  onChange={(e) => setNewRoomDesc(e.target.value)} 
-                  placeholder="Brief description..." 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors h-16 resize-none placeholder-gray-400"
-                />
-              </div>
-
-              {/* Footer Buttons */}
-              <div className="pt-4 flex gap-3 border-t border-gray-50">
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setIsAddRoomOpen(false)}
-                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-500 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors"
+                  className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button 
-                  type="submit"
-                  className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md shadow-blue-500/10"
-                >
-                  Add Item
+                  <X size={16} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Room Type Details Modal - Light Themed */}
-      {isEditRoomTypeOpen && editingRoomType && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setIsEditRoomTypeOpen(false)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-sm text-gray-700">
-            <div className="flex justify-between items-center mb-5 border-b border-gray-50 pb-3">
-              <h3 className="text-gray-900 text-sm font-semibold tracking-wide">Edit Room Type: {editingRoomType.name}</h3>
-              <button onClick={() => setIsEditRoomTypeOpen(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
-                <X size={16} />
-              </button>
             </div>
-            
-            <form onSubmit={handleUpdateRoomTypeSubmit} className="space-y-4">
-              
-              {/* Photo selector preview */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">Item Photo</label>
-                <div 
-                  onClick={triggerMockPhotoUpload}
-                  className="border border-dashed border-gray-200 hover:border-blue-500 bg-gray-50/50 rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
-                >
-                  {newRoomImage ? (
-                    <div className="relative w-full h-24 rounded-lg overflow-hidden">
-                      <img src={newRoomImage} alt="Preview" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity">Change Image</div>
+
+            <form onSubmit={handleCreateRoomType} className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">Item Photo</label>
+                    <div
+                      onClick={triggerMockPhotoUpload}
+                      className="border border-dashed border-gray-200 hover:border-purple-400 bg-gray-50/50 rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group min-h-[140px]"
+                    >
+                      {newRoomImage ? (
+                        <div className="relative w-full h-28 rounded-lg overflow-hidden">
+                          <img src={newRoomImage} alt="Preview" className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity">Change Image</div>
+                        </div>
+                      ) : (
+                        <>
+                          <ImageIcon size={22} className="text-gray-400 group-hover:text-purple-500 transition-colors" />
+                          <div>
+                            <p className="text-xs text-gray-600 font-semibold">Click to upload photo</p>
+                            <p className="text-[9px] text-gray-400 mt-0.5">JPG, PNG, WEBP</p>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  ) : (
-                    <>
-                      <ImageIcon size={22} className="text-gray-400 group-hover:text-blue-500 transition-colors" />
-                      <div>
-                        <p className="text-xs text-gray-600 font-semibold">Click to upload photo</p>
-                        <p className="text-[9px] text-gray-400 mt-0.5">JPG, PNG, WEBP</p>
-                      </div>
-                    </>
-                  )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold mb-1">Description</label>
+                    <textarea
+                      value={newRoomDesc}
+                      onChange={(e) => setNewRoomDesc(e.target.value)}
+                      placeholder="Brief description..."
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors h-28 resize-none placeholder-gray-400"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold mb-1">Name *</label>
+                    <input
+                      type="text"
+                      value={newRoomName}
+                      onChange={(e) => setNewRoomName(e.target.value)}
+                      placeholder="e.g. Executive Premium Suite"
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-semibold mb-1">Price (LKR) *</label>
+                      <input
+                        type="number"
+                        value={newRoomPrice}
+                        onChange={(e) => setNewRoomPrice(e.target.value)}
+                        placeholder="e.g. 15000"
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors placeholder-gray-400"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-semibold mb-1">Max Occupants</label>
+                      <input
+                        type="number"
+                        value={newRoomGuests}
+                        onChange={(e) => setNewRoomGuests(e.target.value)}
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] text-gray-500 font-semibold mb-1">Room Size (m²)</label>
+                    <input
+                      type="number"
+                      value={newRoomSize}
+                      onChange={(e) => setNewRoomSize(e.target.value)}
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 font-sans"
+                    />
+                  </div>
+
+                  {renderBedTypeEditor("focus:border-purple-500")}
+                  {renderFacilitiesEditor("focus:border-purple-500")}
                 </div>
               </div>
 
-              {/* Name * */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold mb-1">Name *</label>
-                <input 
-                  type="text" 
-                  value={newRoomName} 
-                  onChange={(e) => setNewRoomName(e.target.value)} 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors"
-                  required
-                />
-              </div>
-
-              {/* Price & Category */}
-              <div className="grid grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Price (Rs.) *</label>
-                  <input 
-                    type="number" 
-                    value={newRoomPrice} 
-                    onChange={(e) => setNewRoomPrice(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Category</label>
-                  <select 
-                    value={newRoomBed}
-                    onChange={(e) => setNewRoomBed(e.target.value)}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-700 outline-none focus:bg-white focus:border-blue-500 transition-colors cursor-pointer"
-                  >
-                    <option value="Queen Bed">Queen Bed</option>
-                    <option value="King Bed">King Bed</option>
-                    <option value="Double Bed">Double Bed</option>
-                    <option value="Single Bed">Single Bed</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Guests & Size */}
-              <div className="grid grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Max Occupants</label>
-                  <input 
-                    type="number" 
-                    value={newRoomGuests} 
-                    onChange={(e) => setNewRoomGuests(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-gray-500 font-semibold mb-1">Room Size (m²)</label>
-                  <input 
-                    type="number" 
-                    value={newRoomSize} 
-                    onChange={(e) => setNewRoomSize(e.target.value)} 
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 font-sans"
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold mb-1">Description</label>
-                <textarea 
-                  value={newRoomDesc} 
-                  onChange={(e) => setNewRoomDesc(e.target.value)} 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors h-16 resize-none"
-                />
-              </div>
-
-              {/* Buttons */}
               <div className="pt-4 flex gap-3 border-t border-gray-50">
-                <button 
-                  type="button" 
-                  onClick={() => setIsEditRoomTypeOpen(false)}
-                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-500 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors"
+                <button
+                  type="button"
+                  onClick={() => setIsAddRoomOpen(false)}
+                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-500 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit"
-                  className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md"
+                  className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md cursor-pointer"
                 >
-                  Save Changes
+                  Add Room Type
                 </button>
               </div>
             </form>
@@ -830,58 +1357,235 @@ export function Rooms() {
         </div>
       )}
 
-      {/* Add New Physical Room Modal Window - Light Themed */}
-      {isAddPhysRoomOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setIsAddPhysRoomOpen(false)} />
-          <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-sm text-gray-700">
-            <div className="flex justify-between items-center mb-5 border-b border-gray-50 pb-3">
-              <h3 className="text-gray-900 text-sm font-semibold tracking-wide">Add Physical Room</h3>
-              <button onClick={() => setIsAddPhysRoomOpen(false)} className="text-gray-400 hover:text-gray-600 transition-colors">
-                <X size={16} />
-              </button>
+      {/* Edit Room Type Details Modal - wider, tabbed (Details + Rooms Directory) */}
+      {isEditRoomTypeOpen && editingRoomType && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 sm:p-10">
+          <div className="fixed inset-0 bg-black/40" onClick={() => setIsEditRoomTypeOpen(false)} />
+          <div className="bg-white border border-gray-100 rounded-[28px] shadow-2xl relative z-10 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-gray-700">
+            <div className="px-6 sm:px-8 pt-6 pb-0 shrink-0">
+              <div className="flex justify-between items-start mb-4">
+                <div>
+                  <h3 className="text-gray-900 text-base font-bold tracking-tight">Edit Room Type: {editingRoomType.name}</h3>
+                  <p className="text-[10px] text-gray-400 font-medium mt-0.5">Update category details or manage physical rooms</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditRoomTypeOpen(false)}
+                  className="text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 border-b border-gray-100">
+                {[
+                  { id: "details", label: "Edit Details" },
+                  { id: "directory", label: "Rooms Directory" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setEditModalTab(tab.id)}
+                    className={`text-xs px-4 py-2.5 font-semibold border-b-2 transition-all cursor-pointer ${
+                      editModalTab === tab.id
+                        ? "border-purple-600 text-purple-600"
+                        : "border-transparent text-gray-400 hover:text-gray-600"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <form onSubmit={handleAddPhysicalRoomSubmit} className="space-y-4">
-              <div>
-                <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">Room Type Selection</label>
-                <select 
-                  value={physRoomTypeSelect}
-                  onChange={(e) => setPhysRoomTypeSelect(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-3 text-xs text-gray-800 outline-none focus:bg-white focus:border-blue-500 transition-colors cursor-pointer"
-                >
-                  {roomsList.map(type => (
-                    <option key={type.name} value={type.name}>{type.name} Room</option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-gray-400 mt-3 leading-relaxed font-medium">
-                  The room number will be generated automatically based on the next numerical index prefix for this room type.
-                </p>
-              </div>
+            <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6">
+              {editModalTab === "details" ? (
+                <form onSubmit={handleUpdateRoomTypeSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-[10px] text-gray-500 font-semibold uppercase tracking-wider mb-2">Item Photo</label>
+                        <div
+                          onClick={triggerMockPhotoUpload}
+                          className="border border-dashed border-gray-200 hover:border-purple-400 bg-gray-50/50 rounded-2xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group min-h-[140px]"
+                        >
+                          {newRoomImage ? (
+                            <div className="relative w-full h-28 rounded-lg overflow-hidden">
+                              <img src={newRoomImage} alt="Preview" className="w-full h-full object-cover" />
+                              <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity">Change Image</div>
+                            </div>
+                          ) : (
+                            <>
+                              <ImageIcon size={22} className="text-gray-400 group-hover:text-purple-500 transition-colors" />
+                              <div>
+                                <p className="text-xs text-gray-600 font-semibold">Click to upload photo</p>
+                                <p className="text-[9px] text-gray-400 mt-0.5">JPG, PNG, WEBP</p>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
 
-              <div className="pt-4 flex gap-3 border-t border-gray-50">
-                <button 
-                  type="button" 
-                  onClick={() => setIsAddPhysRoomOpen(false)}
-                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-500 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit"
-                  className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md"
-                >
-                  Add Room
-                </button>
-              </div>
-            </form>
+                      <div>
+                        <label className="block text-[10px] text-gray-500 font-semibold mb-1">Description</label>
+                        <textarea
+                          value={newRoomDesc}
+                          onChange={(e) => setNewRoomDesc(e.target.value)}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors h-28 resize-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-[10px] text-gray-500 font-semibold mb-1">Name *</label>
+                        <input
+                          type="text"
+                          value={newRoomName}
+                          onChange={(e) => setNewRoomName(e.target.value)}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors"
+                          required
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3.5">
+                        <div>
+                          <label className="block text-[10px] text-gray-500 font-semibold mb-1">Price (LKR) *</label>
+                          <input
+                            type="number"
+                            value={newRoomPrice}
+                            onChange={(e) => setNewRoomPrice(e.target.value)}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 transition-colors"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-gray-500 font-semibold mb-1">Max Occupants</label>
+                          <input
+                            type="number"
+                            value={newRoomGuests}
+                            onChange={(e) => setNewRoomGuests(e.target.value)}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] text-gray-500 font-semibold mb-1">Room Size (m²)</label>
+                        <input
+                          type="number"
+                          value={newRoomSize}
+                          onChange={(e) => setNewRoomSize(e.target.value)}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 outline-none focus:bg-white focus:border-purple-500 font-sans"
+                        />
+                      </div>
+
+                      {renderBedTypeEditor("focus:border-purple-500")}
+                      {renderFacilitiesEditor("focus:border-purple-500")}
+                    </div>
+                  </div>
+
+                  <div className="pt-4 flex gap-3 border-t border-gray-50">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditRoomTypeOpen(false)}
+                      className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-500 font-semibold px-4 py-2.5 rounded-full text-xs transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-semibold px-4 py-2.5 rounded-full text-xs transition-colors shadow-md cursor-pointer"
+                    >
+                      Save Changes
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-gray-800 text-sm font-semibold">{editingRoomType.name} Rooms</h4>
+                      <p className="text-[10px] text-gray-400 mt-0.5">Set room status and manage rooms for this category.</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 shrink-0">
+                        Total Rooms: {editTypeRooms.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleAddPhysicalRoom(editingRoomType.name)}
+                        className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-[9px] uppercase px-3 py-2 rounded-xl shadow-sm transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Plus size={10} /> Add Room
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto border border-gray-100 rounded-2xl">
+                    <table className="w-full text-center text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-gray-100/75 border-b border-gray-200 text-gray-700 font-bold uppercase tracking-wider text-[11px] text-center">
+                          <th className="py-3 px-4 text-center">Room Number</th>
+                          <th className="py-3 px-4 text-center">Room Type</th>
+                          <th className="py-3 px-4 text-center">Room Status</th>
+                          <th className="py-3 px-4 text-center">Delete</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-50 text-gray-700 font-medium text-center">
+                        {editTypeRooms.length === 0 ? (
+                          <tr>
+                            <td colSpan="4" className="py-8 text-center text-gray-400">No physical rooms for this category yet</td>
+                          </tr>
+                        ) : (
+                          editTypeRooms.map((room) => {
+                            const status = normalizeRoomStatus(room.status);
+                            return (
+                            <tr key={room.id} className="hover:bg-gray-50/50 transition-colors">
+                              <td className="py-3 px-4 font-bold text-gray-900 font-sans text-center">Room {room.roomNumber}</td>
+                              <td className="py-3 px-4 text-gray-500 font-semibold text-center">{room.type} Room</td>
+                              <td className="py-3 px-4 text-center">
+                                <select
+                                  value={status}
+                                  onChange={(e) => handleSetRoomStatus(room.id, e.target.value)}
+                                  className={`border rounded-xl px-3 py-1.5 text-[11px] font-bold outline-none focus:bg-white focus:border-purple-500 transition-colors cursor-pointer min-w-[150px] ${roomStatusBadgeClass(
+                                    status
+                                  )}`}
+                                >
+                                  {ROOM_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <div className="flex items-center justify-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerDeleteConfirm(room)}
+                                    className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-lg transition-colors cursor-pointer"
+                                    title="Delete physical room"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
       {/* Custom Warning Delete Confirmation Modal - Light Themed */}
       {isDeleteModalOpen && roomToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6">
           <div className="fixed inset-0 bg-black/40" onClick={() => setIsDeleteModalOpen(false)} />
           <div className="bg-white border border-gray-100 rounded-3xl p-6 shadow-2xl relative z-10 w-full max-w-sm text-gray-700">
             <div className="flex items-center gap-3 mb-4">
@@ -918,6 +1622,13 @@ export function Rooms() {
           </div>
         </div>
       )}
+
+      <BookingSuccessModal
+        open={!!bookingSuccess}
+        booking={bookingSuccess}
+        onClose={() => setBookingSuccess(null)}
+        triggerToast={triggerToast}
+      />
 
     </div>
   );

@@ -1,7 +1,7 @@
 // ─── Currency helper ─────────────────────────────────────────────────────────
-/** Formats a number as Sri Lankan Rupees: Rs. 1,250 */
+/** Formats a number as Sri Lankan Rupees: LKR 1,250 */
 export const fmtCurrency = (n: number): string =>
-  `Rs.\u00a0${Math.round(n).toLocaleString("en-US")}`;
+  `LKR\u00a0${Math.round(n).toLocaleString("en-US")}`;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ export type ReservationStatus = "confirmed" | "pending" | "cancelled" | "seated"
 export interface MenuItem {
   id: string;
   name: string;
-  category: "starters" | "mains" | "desserts" | "drinks";
+  category: "starters" | "soups" | "mains" | "desserts" | "drinks";
   price: number;
   image: string;
   description: string;
@@ -107,7 +107,10 @@ export interface Expense {
   amount: number;
   date: string;
   paymentMethod: string;
+  paymentStatus?: "paid" | "unpaid" | "upcoming";
   vendor?: string;
+  source?: "manual" | "inventory";
+  notes?: string;
 }
 
 export interface Employee {
@@ -161,6 +164,20 @@ export const menuItems: MenuItem[] = [
     description: "Crispy papadam served with coconut sambol, pol sambol & mango chutney",
     available: true,
     ingredients: ["papadam", "coconut", "red onion", "lime", "mango"],
+  },
+  {
+    id: "m14", name: "Mulligatawny Soup", category: "soups", price: 480,
+    image: "https://images.unsplash.com/photo-1547592166-23ac45744acd?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=400",
+    description: "Spiced lentil & coconut soup with curry leaves, black pepper and a squeeze of lime",
+    available: true, popular: true,
+    ingredients: ["red lentils", "coconut milk", "curry leaves", "black pepper", "lime"],
+  },
+  {
+    id: "m15", name: "Crab & Corn Soup", category: "soups", price: 620,
+    image: "https://images.unsplash.com/photo-1476718406336-bb5a9690ee2a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=400",
+    description: "Silky lagoon crab and sweet corn soup finished with spring onion and white pepper",
+    available: true,
+    ingredients: ["lagoon crab", "sweet corn", "egg white", "spring onion", "white pepper"],
   },
   {
     id: "m4", name: "Rice & Curry", category: "mains", price: 850,
@@ -383,16 +400,16 @@ export const inventoryItems: InventoryItem[] = [
 // ─── Expenses ─────────────────────────────────────────────────────────────────
 
 export const expenses: Expense[] = [
-  { id: "exp1",  category: "Ingredients",  description: "Weekly chicken & meat purchase",   amount: 45000, date: "2026-04-04", paymentMethod: "card",          vendor: "Siyane Poultry Farms"    },
-  { id: "exp2",  category: "Utilities",    description: "CEB electricity bill",             amount: 28000, date: "2026-04-01", paymentMethod: "bank transfer",  vendor: "Ceylon Electricity Board" },
-  { id: "exp3",  category: "Ingredients",  description: "Dairy & produce restock",          amount: 15000, date: "2026-04-05", paymentMethod: "cash",           vendor: "Ambewela Farm Products"   },
-  { id: "exp4",  category: "Maintenance",  description: "Kitchen equipment service",        amount: 18000, date: "2026-04-03", paymentMethod: "card",           vendor: "Kelvin Engineering"       },
-  { id: "exp5",  category: "Ingredients",  description: "Seafood order — Negombo",          amount: 32000, date: "2026-04-05", paymentMethod: "card",           vendor: "Negombo Fish Market"      },
-  { id: "exp6",  category: "Marketing",    description: "Social media & flyer printing",    amount: 12000, date: "2026-04-02", paymentMethod: "card",           vendor: "Digital Lanka Agency"     },
-  { id: "exp7",  category: "Utilities",    description: "NWSDB water & gas bill",           amount: 16000, date: "2026-04-01", paymentMethod: "bank transfer",  vendor: "NWSDB"                    },
-  { id: "exp8",  category: "Equipment",    description: "Commercial blender replacement",   amount: 15000, date: "2026-03-28", paymentMethod: "card",           vendor: "Singer Sri Lanka"         },
-  { id: "exp9",  category: "Ingredients",  description: "Grocery & beverage restock",       amount: 38000, date: "2026-04-02", paymentMethod: "card",           vendor: "Cargills Food City"       },
-  { id: "exp10", category: "Cleaning",     description: "Cleaning supplies & detergents",   amount: 8500,  date: "2026-04-06", paymentMethod: "cash",           vendor: "Clean Lanka Pvt Ltd"      },
+  { id: "exp1",  category: "Ingredients",  description: "Weekly chicken & meat purchase",   amount: 45000, date: "2026-04-04", paymentMethod: "card", paymentStatus: "paid", vendor: "Siyane Poultry Farms", source: "inventory", notes: "Synced from inventory purchase order" },
+  { id: "exp2",  category: "Utilities",    description: "CEB electricity bill",             amount: 28000, date: "2026-04-01", paymentMethod: "bank transfer", paymentStatus: "unpaid", vendor: "Ceylon Electricity Board", source: "manual" },
+  { id: "exp3",  category: "Ingredients",  description: "Dairy & produce restock",          amount: 15000, date: "2026-04-05", paymentMethod: "cash", paymentStatus: "paid", vendor: "Ambewela Farm Products", source: "inventory" },
+  { id: "exp4",  category: "Maintenance",  description: "Kitchen equipment service",        amount: 18000, date: "2026-04-03", paymentMethod: "card", paymentStatus: "paid", vendor: "Kelvin Engineering", source: "manual" },
+  { id: "exp5",  category: "Ingredients",  description: "Seafood order — Negombo",          amount: 32000, date: "2026-04-05", paymentMethod: "card", paymentStatus: "unpaid", vendor: "Negombo Fish Market", source: "inventory" },
+  { id: "exp6",  category: "Marketing",    description: "Social media & flyer printing",    amount: 12000, date: "2026-04-02", paymentMethod: "card", paymentStatus: "paid", vendor: "Digital Lanka Agency", source: "manual" },
+  { id: "exp7",  category: "Utilities",    description: "NWSDB water & gas bill",           amount: 16000, date: "2026-04-01", paymentMethod: "bank transfer", paymentStatus: "unpaid", vendor: "NWSDB", source: "manual" },
+  { id: "exp8",  category: "Equipment",    description: "Commercial blender replacement",   amount: 15000, date: "2026-03-28", paymentMethod: "card", paymentStatus: "paid", vendor: "Singer Sri Lanka", source: "inventory" },
+  { id: "exp9",  category: "Ingredients",  description: "Grocery & beverage restock",       amount: 38000, date: "2026-04-02", paymentMethod: "card", paymentStatus: "paid", vendor: "Cargills Food City", source: "inventory" },
+  { id: "exp10", category: "Cleaning",     description: "Cleaning supplies & detergents",   amount: 8500,  date: "2026-07-20", paymentMethod: "cash", paymentStatus: "upcoming", vendor: "Clean Lanka Pvt Ltd", source: "manual" },
 ];
 
 // ─── Employees ────────────────────────────────────────────────────────────────
@@ -527,16 +544,16 @@ export const loyaltyMembers: LoyaltyMember[] = [
 ];
 
 export const loyaltyTransactions: LoyaltyTransaction[] = [
-  { id: "lt1",  memberId: "lm1",  type: "earn",   points: 850,  description: "Dine-in – Table 4 · Rs. 8,500",        date: "2026-04-05", orderId: "ord2",  balanceAfter: 8420  },
+  { id: "lt1",  memberId: "lm1",  type: "earn",   points: 850,  description: "Dine-in – Table 4 · LKR 8,500",        date: "2026-04-05", orderId: "ord2",  balanceAfter: 8420  },
   { id: "lt2",  memberId: "lm3",  type: "redeem", points: -500, description: "Free Watalappan redeemed",              date: "2026-04-06", balanceAfter: 22100 },
-  { id: "lt3",  memberId: "lm5",  type: "earn",   points: 1200, description: "Dine-in – Table 7 · Rs. 12,000",       date: "2026-04-05", balanceAfter: 11200 },
+  { id: "lt3",  memberId: "lm5",  type: "earn",   points: 1200, description: "Dine-in – Table 7 · LKR 12,000",       date: "2026-04-05", balanceAfter: 11200 },
   { id: "lt4",  memberId: "lm10", type: "bonus",  points: 1000, description: "Birthday bonus points",                 date: "2026-04-01", balanceAfter: 17500 },
-  { id: "lt5",  memberId: "lm2",  type: "earn",   points: 420,  description: "Takeaway · Rs. 4,200",                 date: "2026-04-04", balanceAfter: 3150  },
-  { id: "lt6",  memberId: "lm7",  type: "earn",   points: 630,  description: "Dine-in – Table 2 · Rs. 6,300",        date: "2026-04-03", balanceAfter: 6380  },
-  { id: "lt7",  memberId: "lm3",  type: "earn",   points: 1450, description: "Dine-in – Private Room · Rs. 14,500",  date: "2026-04-06", balanceAfter: 22600 },
+  { id: "lt5",  memberId: "lm2",  type: "earn",   points: 420,  description: "Takeaway · LKR 4,200",                 date: "2026-04-04", balanceAfter: 3150  },
+  { id: "lt6",  memberId: "lm7",  type: "earn",   points: 630,  description: "Dine-in – Table 2 · LKR 6,300",        date: "2026-04-03", balanceAfter: 6380  },
+  { id: "lt7",  memberId: "lm3",  type: "earn",   points: 1450, description: "Dine-in – Private Room · LKR 14,500",  date: "2026-04-06", balanceAfter: 22600 },
   { id: "lt8",  memberId: "lm10", type: "redeem", points: -1000, description: "10% discount voucher redeemed",        date: "2026-04-06", balanceAfter: 16500 },
-  { id: "lt9",  memberId: "lm6",  type: "earn",   points: 380,  description: "Takeaway · Rs. 3,800",                 date: "2026-04-02", balanceAfter: 1840  },
-  { id: "lt10", memberId: "lm1",  type: "earn",   points: 1100, description: "Dine-in – Table 5 · Rs. 11,000",       date: "2026-03-28", balanceAfter: 7570  },
+  { id: "lt9",  memberId: "lm6",  type: "earn",   points: 380,  description: "Takeaway · LKR 3,800",                 date: "2026-04-02", balanceAfter: 1840  },
+  { id: "lt10", memberId: "lm1",  type: "earn",   points: 1100, description: "Dine-in – Table 5 · LKR 11,000",       date: "2026-03-28", balanceAfter: 7570  },
 ];
 
 export const loyaltyRewards: LoyaltyReward[] = [
@@ -545,7 +562,7 @@ export const loyaltyRewards: LoyaltyReward[] = [
   { id: "rw3", name: "5% Discount Voucher",   description: "5% off entire bill on next visit",            pointsCost: 800,  category: "discount", active: true,  redemptions: 132 },
   { id: "rw4", name: "Free King Coconut",     description: "One complimentary Thambili",                  pointsCost: 250,  category: "freeitem", active: true,  redemptions: 47  },
   { id: "rw5", name: "10% Discount Voucher",  description: "10% off entire bill on next visit",           pointsCost: 1500, category: "discount", active: true,  redemptions: 58  },
-  { id: "rw6", name: "Complimentary Starter", description: "Free starter of choice (up to Rs. 700)",     pointsCost: 700,  category: "freeitem", active: true,  redemptions: 29  },
+  { id: "rw6", name: "Complimentary Starter", description: "Free starter of choice (up to LKR 700)",     pointsCost: 700,  category: "freeitem", active: true,  redemptions: 29  },
   { id: "rw7", name: "Birthday Meal Upgrade", description: "Complimentary dessert on birthday month",    pointsCost: 0,    category: "upgrade",  active: true,  redemptions: 18  },
   { id: "rw8", name: "Chef's Table Experience", description: "Exclusive 4-course tasting menu for 2",   pointsCost: 8000, category: "special",  active: true,  redemptions: 5   },
 ];

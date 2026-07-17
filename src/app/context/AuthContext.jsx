@@ -12,14 +12,14 @@ const ROLE_AVATARS = {
 // ROLE_ACCESS is used by RMS Layout for sidebar filtering
 export const ROLE_ACCESS = {
   // RMS roles (unchanged)
-  Admin: ["/", "/rooms", "/reservations", "/calendar", "/housekeeping", "/inventory", "/billing", "/expenses", "/employees", "/reports", "/settings"],
-  Cashier: ["/", "/rooms", "/reservations", "/calendar"],
-  Waiter: ["/housekeeping", "/rooms"],
+  Admin: ["/", "/rooms", "/services", "/reservations", "/calendar", "/housekeeping", "/inventory", "/billing", "/income", "/expenses", "/employees", "/employees/shift-history", "/reports", "/settings"],
+  Cashier: ["/", "/rooms", "/services", "/reservations", "/calendar"],
+  Waiter: ["/housekeeping", "/rooms", "/services"],
   Chef: ["/calendar", "/inventory"],
-  Accountant: ["/", "/billing", "/expenses", "/reports"],
+  Accountant: ["/", "/billing", "/income", "/expenses", "/reports"],
   // HMS-specific roles
-  Reception:     ["/", "/guests", "/rooms", "/reservations", "/calendar", "/housekeeping"],
-  HMSAccountant: ["/billing", "/expenses", "/restaurant", "/restaurant/billing", "/restaurant/expenses"],
+  Reception:     ["/", "/guests", "/rooms", "/services", "/reservations", "/calendar", "/housekeeping"],
+  HMSAccountant: ["/billing", "/income", "/expenses", "/restaurant", "/restaurant/billing", "/restaurant/expenses"],
   Housekeeping:  ["/housekeeping"],
 };
 

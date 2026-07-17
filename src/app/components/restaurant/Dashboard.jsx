@@ -3,14 +3,13 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
 import {
-  TrendingUp, ShoppingBag, Users, ArrowUpRight,
+  ArrowUpRight,
   ArrowDownRight, Clock, ChefHat, CheckCircle, AlertTriangle,
-  Utensils, Bike, ShoppingBag as Bag, Package,
 } from "lucide-react";
 import { useOutletContext } from "react-router";
 import { revenueData, categoryRevenue, inventoryItems, fmtCurrency } from "../data/mockData";
 
-const PIE_COLORS = ["#f59e0b", "#f97316", "#10b981", "#8b5cf6"];
+const PIE_COLORS = ["#f59e0b", "#f97316", "#10b981", "#01052a"];
 
 const statusConfig = {
   pending:   { label: "Pending",   color: "text-yellow-600", bg: "bg-yellow-50",  icon: Clock },
@@ -20,12 +19,10 @@ const statusConfig = {
   cancelled: { label: "Cancelled", color: "text-red-500",    bg: "bg-red-50",     icon: AlertTriangle },
 };
 
-const typeIcon = { "dine-in": Utensils, takeaway: Bag, delivery: Bike };
 const typeColor = { "dine-in": "text-blue-500", takeaway: "text-amber-500", delivery: "text-emerald-500" };
-const LkrIcon = () => <span className="text-[10px] font-semibold tracking-wide text-white">LKR</span>;
 
 export function Dashboard() {
-  const { orderList, tableList, invoiceList } = useOutletContext();
+  const { orderList, tableList, invoiceList, inventoryList = inventoryItems } = useOutletContext();
   const invoicedOrderIds = new Set(invoiceList.map((invoice) => invoice.orderId));
   const paidInvoiceRevenue = invoiceList.filter((i) => i.paymentStatus === "paid").reduce((s, i) => s + i.total, 0);
   const servedUninvoicedRevenue = orderList
@@ -35,7 +32,7 @@ export function Dashboard() {
   const activeOrders = orderList.filter((o) => !["served", "cancelled"].includes(o.status));
   const todayOrders = orderList.length;
   const occupiedTables = tableList.filter((t) => t.status === "occupied").length;
-  const lowStock = inventoryItems.filter((i) => i.currentStock < i.minStock);
+  const lowStock = inventoryList.filter((i) => i.currentStock < i.minStock);
 
   const ordersByType = {
     "dine-in": orderList.filter((o) => o.type === "dine-in").length,
@@ -44,10 +41,10 @@ export function Dashboard() {
   };
 
   const stats = [
-    { label: "Today's Revenue", value: fmtCurrency(totalRevenue), change: "+12.5%", up: true, icon: LkrIcon, color: "from-amber-500 to-orange-500", glow: "shadow-amber-500/20" },
-    { label: "Total Orders", value: todayOrders, change: "+8.2%", up: true, icon: ShoppingBag, color: "from-blue-500 to-indigo-500", glow: "shadow-blue-500/20" },
-    { label: "Tables Occupied", value: `${occupiedTables}/${tableList.length}`, change: "+2 vs avg", up: true, icon: Users, color: "from-emerald-500 to-teal-500", glow: "shadow-emerald-500/20" },
-    { label: "Low Stock Alerts", value: lowStock.length, change: `${lowStock.length} items`, up: false, icon: Package, color: "from-red-500 to-rose-500", glow: "shadow-red-500/20" },
+    { label: "Today's Revenue", value: fmtCurrency(totalRevenue), change: "+12.5%", up: true },
+    { label: "Total Orders", value: todayOrders, change: "+8.2%", up: true },
+    { label: "Tables Occupied", value: `${occupiedTables}/${tableList.length}`, change: "+2 vs avg", up: true },
+    { label: "Low Stock Alerts", value: lowStock.length, change: `${lowStock.length} items`, up: false },
   ];
 
   return (
@@ -67,10 +64,7 @@ export function Dashboard() {
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {stats.map((stat) => (
           <div key={stat.label} className="bg-white border border-gray-100 rounded-2xl p-4 hover:border-gray-200 transition-all shadow-sm">
-            <div className="flex items-start justify-between mb-3">
-              <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${stat.color} flex items-center justify-center shadow-lg ${stat.glow}`}>
-                <stat.icon size={16} className="text-white" />
-              </div>
+            <div className="flex items-center justify-end mb-3">
               <span className={`flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full ${stat.up ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-500"}`}>
                 {stat.up ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
                 {stat.change}
@@ -84,20 +78,12 @@ export function Dashboard() {
 
       {/* Order type breakdown */}
       <div className="grid grid-cols-3 gap-3">
-        {(["dine-in", "takeaway", "delivery"]).map((type) => {
-          const Icon = typeIcon[type];
-          return (
-            <div key={type} className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-              <div className="w-9 h-9 rounded-xl bg-gray-50 flex items-center justify-center">
-                <Icon size={16} className={typeColor[type]} />
-              </div>
-              <div>
-                <p className={`text-xl font-semibold ${typeColor[type]}`}>{ordersByType[type]}</p>
-                <p className="text-[10px] text-gray-400 capitalize">{type}</p>
-              </div>
-            </div>
-          );
-        })}
+        {(["dine-in", "takeaway", "delivery"]).map((type) => (
+          <div key={type} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
+            <p className={`text-xl font-semibold ${typeColor[type]}`}>{ordersByType[type]}</p>
+            <p className="text-[10px] text-gray-400 capitalize mt-0.5">{type}</p>
+          </div>
+        ))}
       </div>
 
       {/* Charts Row */}
@@ -123,7 +109,7 @@ export function Dashboard() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
               <XAxis dataKey="day" tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `Rs.${(v/1000).toFixed(0)}k`} />
+              <YAxis tick={{ fill: "#9ca3af", fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `LKR${(v/1000).toFixed(0)}k`} />
               <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
                 <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-lg">
                   <p className="text-gray-400 text-[10px]">{label}</p>
@@ -179,7 +165,6 @@ export function Dashboard() {
             {activeOrders.slice(0, 5).map((order) => {
               const cfg = statusConfig[order.status];
               const Icon = cfg.icon;
-              const TypeIcon = typeIcon[order.type];
               return (
                 <div key={order.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
                   <div className={`w-8 h-8 rounded-lg ${cfg.bg} flex items-center justify-center shrink-0`}>
@@ -190,7 +175,7 @@ export function Dashboard() {
                       <span className="text-xs text-gray-800">
                         {order.tableNumber ? `Table ${order.tableNumber}` : order.customerName}
                       </span>
-                      <TypeIcon size={10} className={`${typeColor[order.type]} shrink-0`} />
+                      <span className={`text-[9px] capitalize ${typeColor[order.type]}`}>{order.type}</span>
                       <span className={`text-[9px] px-1.5 py-0.5 rounded-full ${cfg.bg} ${cfg.color}`}>{cfg.label}</span>
                     </div>
                     <p className="text-[10px] text-gray-400 truncate">{order.items.map((i) => i.name).join(", ")}</p>
