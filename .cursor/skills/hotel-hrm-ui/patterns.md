@@ -4,6 +4,12 @@ Newest entries first. Agents: append after meaningful UI work.
 
 ---
 
+## 2026-07-17 — Strict RMS role tab access (Cashier / Waiter / Chef / Accountant)
+
+- **Problem:** RMS sidebar used `orders`/`kitchen`/`tables` modules, but demo login gave those roles HMS-style full modules — tabs missing or wrong. `ROLE_ACCESS` still had hotel paths and was unused.
+- **Rule:** Only `Cashier`, `Waiter`, `Chef`, `Accountant` are gated by `RMS_ROLE_PERMISSIONS` in `hasPermission` (Admin unrestricted). Matrix: Cashier → Dashboard/Orders/Billing/Reservations; Waiter → Orders/Kitchen/Tables; Chef → Kitchen/Inventory; Accountant → Dashboard/Billing/Expenses/Reports. AuthGate + RMS Layout redirect staff off forbidden routes to their home tab.
+- **Files:** `AuthContext.jsx`, `AuthGate.jsx`, `restaurant/Layout.jsx`
+
 ## 2026-07-17 — Per-manager notifications + shared user identity
 
 - **Problem:** HMS/RMS shared one activity store, and HMS replaced an authenticated Admin’s name with “Admin User,” causing identity changes when switching modules.

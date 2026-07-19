@@ -9,14 +9,65 @@ const ROLE_AVATARS = {
   Reception: "RC", HMSAccountant: "HA", Housekeeping: "HK",
 };
 
-// ROLE_ACCESS is used by RMS Layout for sidebar filtering
+/** Roles with strict client-side RMS tab access (Settings matrix). Admin is unrestricted. */
+export const RMS_STRICT_ROLES = ["Cashier", "Waiter", "Chef", "Accountant"];
+
+/** Default landing path per RMS staff role (roles without Dashboard). */
+export const RMS_HOME_PATH = {
+  Cashier: "/restaurant",
+  Waiter: "/restaurant/orders",
+  Chef: "/restaurant/kitchen",
+  Accountant: "/restaurant",
+};
+
+function perm(module_name, can_write = true) {
+  return { module_name, can_read: true, can_write };
+}
+
+/**
+ * Strict RMS permissions — matches restaurant Settings "Roles & Permissions".
+ * Modules align with restaurant Layout pathToModule keys.
+ * Cashier: Dashboard, Orders, Billing, Reservations
+ * Waiter: Orders, Kitchen, Tables
+ * Chef: Kitchen, Inventory
+ * Accountant: Dashboard, Billing, Expenses, Reports
+ */
+export const RMS_ROLE_PERMISSIONS = {
+  Cashier: [
+    perm("dashboard"),
+    perm("orders"),
+    perm("sales"),
+    perm("reservations"),
+  ],
+  Waiter: [
+    perm("orders"),
+    perm("kitchen"),
+    perm("tables"),
+  ],
+  Chef: [
+    perm("kitchen"),
+    perm("inventory"),
+  ],
+  Accountant: [
+    perm("dashboard"),
+    perm("sales"),
+    perm("expenses"),
+    perm("reports"),
+  ],
+};
+
+// ROLE_ACCESS — path lists for docs / legacy; RMS Layout uses hasPermission + pathToModule
 export const ROLE_ACCESS = {
-  // RMS roles (unchanged)
-  Admin: ["/", "/rooms", "/services", "/reservations", "/calendar", "/housekeeping", "/inventory", "/billing", "/income", "/expenses", "/employees", "/employees/shift-history", "/reports", "/settings"],
-  Cashier: ["/", "/rooms", "/services", "/reservations", "/calendar"],
-  Waiter: ["/housekeeping", "/rooms", "/services"],
-  Chef: ["/calendar", "/inventory"],
-  Accountant: ["/", "/billing", "/income", "/expenses", "/reports"],
+  Admin: [
+    "/restaurant", "/restaurant/orders", "/restaurant/kitchen", "/restaurant/tables",
+    "/restaurant/menu", "/restaurant/inventory", "/restaurant/billing", "/restaurant/expenses",
+    "/restaurant/reports", "/restaurant/employees", "/restaurant/employees/shift-history",
+    "/restaurant/reservations", "/restaurant/settings",
+  ],
+  Cashier: ["/restaurant", "/restaurant/orders", "/restaurant/billing", "/restaurant/reservations"],
+  Waiter: ["/restaurant/orders", "/restaurant/kitchen", "/restaurant/tables"],
+  Chef: ["/restaurant/kitchen", "/restaurant/inventory"],
+  Accountant: ["/restaurant", "/restaurant/billing", "/restaurant/expenses", "/restaurant/reports"],
   // HMS-specific roles
   Reception:     ["/", "/guests", "/rooms", "/services", "/reservations", "/calendar", "/housekeeping"],
   HMSAccountant: ["/billing", "/income", "/expenses", "/restaurant", "/restaurant/billing", "/restaurant/expenses"],
@@ -174,23 +225,33 @@ export function AuthProvider({ children }) {
         };
         const dummyToken = "header." + btoa(JSON.stringify(payload)) + ".signature";
 
-        // Choose permissions: HMS roles use HMS_ROLE_PERMISSIONS, RMS roles get full perms
+        // HMS roles → HMS_ROLE_PERMISSIONS; RMS staff → strict RMS matrix; Admin → full
         const isHmsRole = ["Reception", "HMSAccountant", "Housekeeping"].includes(demoAcc.role);
+        const isRmsStrict = RMS_STRICT_ROLES.includes(demoAcc.role);
+        const adminFullPerms = [
+          perm("dashboard"),
+          perm("orders"),
+          perm("kitchen"),
+          perm("tables"),
+          perm("menu"),
+          perm("inventory"),
+          perm("sales"),
+          perm("expenses"),
+          perm("reports"),
+          perm("employees"),
+          perm("reservations"),
+          perm("loyalty"),
+          perm("settings"),
+          // HMS modules when Admin switches to hotel
+          perm("rooms"),
+          perm("calendar"),
+          perm("housekeeping"),
+        ];
         const permissions = isHmsRole
           ? (HMS_ROLE_PERMISSIONS[demoAcc.role] || [])
-          : [
-              { module_name: "dashboard",    can_read: true, can_write: true },
-              { module_name: "rooms",        can_read: true, can_write: true },
-              { module_name: "reservations", can_read: true, can_write: true },
-              { module_name: "calendar",     can_read: true, can_write: true },
-              { module_name: "housekeeping", can_read: true, can_write: true },
-              { module_name: "inventory",    can_read: true, can_write: true },
-              { module_name: "sales",        can_read: true, can_write: true },
-              { module_name: "expenses",     can_read: true, can_write: true },
-              { module_name: "reports",      can_read: true, can_write: true },
-              { module_name: "employees",    can_read: true, can_write: true },
-              { module_name: "settings",     can_read: true, can_write: true },
-            ];
+          : isRmsStrict
+            ? (RMS_ROLE_PERMISSIONS[demoAcc.role] || [])
+            : adminFullPerms;
 
         const authUser = {
           id: payload.id,
@@ -224,10 +285,15 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const hasPermission = (moduleName, action = 'can_read') => {
-    if (user?.role === 'Admin') return true;
-    const perm = user?.permissions?.find(p => p.module_name === moduleName);
-    return perm ? !!perm[action] : false;
+  const hasPermission = (moduleName, action = "can_read") => {
+    if (user?.role === "Admin") return true;
+    // Strict RMS staff: always enforce Settings matrix (ignore stale/full localStorage perms)
+    if (RMS_STRICT_ROLES.includes(user?.role)) {
+      const rolePerm = RMS_ROLE_PERMISSIONS[user.role]?.find((p) => p.module_name === moduleName);
+      return rolePerm ? !!rolePerm[action] : false;
+    }
+    const entry = user?.permissions?.find((p) => p.module_name === moduleName);
+    return entry ? !!entry[action] : false;
   };
 
   return (

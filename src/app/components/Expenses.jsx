@@ -235,11 +235,11 @@ export function Expenses() {
         {[
           { label: "Total Expenses", rawValue: totalExpenseVal, color: "text-gray-800", delay: 0 },
           { label: "Today's Expenses", rawValue: todayTotalVal, color: "text-red-650", delay: 120 },
-          { label: "Total Vouchers", rawValue: expenseList.length, color: "text-amber-600", delay: 240 },
+          { label: "Total Entries", rawValue: expenseList.length, color: "text-amber-600", delay: 240 },
         ].map((s) => (
           <div key={s.label} className="bg-white border border-gray-100 rounded-xl p-4 text-center shadow-sm">
             <p className={`text-2xl font-semibold ${s.color}`}>
-              {s.label === "Total Vouchers" ? (
+              {s.label === "Total Entries" ? (
                 <AnimatedValue value={s.rawValue} delay={s.delay} />
               ) : (
                 <><span className="text-sm mr-0.5">LKR</span><AnimatedValue value={s.rawValue} isCurrency={true} delay={s.delay} /></>

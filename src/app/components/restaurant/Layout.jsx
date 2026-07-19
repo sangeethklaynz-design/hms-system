@@ -266,6 +266,36 @@ export function Layout() {
     return hasPermission(pathToModule[item.path], "can_read");
   });
 
+  // Block deep-links to modules the current RMS staff role cannot open
+  const resolveModule = (pathname) => {
+    if (pathname.startsWith("/restaurant/inventory")) return "inventory";
+    if (pathname.startsWith("/restaurant/billing")) return "sales";
+    if (pathname.startsWith("/restaurant/expenses")) return "expenses";
+    if (pathname.startsWith("/restaurant/employees")) return "employees";
+    if (pathname.startsWith("/restaurant/orders")) return "orders";
+    if (pathname.startsWith("/restaurant/kitchen")) return "kitchen";
+    if (pathname.startsWith("/restaurant/tables")) return "tables";
+    if (pathname.startsWith("/restaurant/menu")) return "menu";
+    if (pathname.startsWith("/restaurant/reports")) return "reports";
+    if (pathname.startsWith("/restaurant/reservations")) return "reservations";
+    if (pathname.startsWith("/restaurant/loyalty")) return "loyalty";
+    if (pathname.startsWith("/restaurant/settings")) return "settings";
+    if (pathname === "/restaurant" || pathname === "/restaurant/") return "dashboard";
+    return pathToModule[pathname];
+  };
+  const activeModule = resolveModule(location.pathname);
+  const canViewCurrent =
+    !activeModule ||
+    hasPermission(activeModule, "can_read") ||
+    (activeModule === "sales" && hasPermission("sales", "can_read")) ||
+    (activeModule === "expenses" && hasPermission("expenses", "can_read"));
+  if (!canViewCurrent && navItems.length > 0) {
+    const fallback = navItems[0].path === "/restaurant/finances"
+      ? (hasPermission("sales", "can_read") ? "/restaurant/billing" : "/restaurant/expenses")
+      : navItems[0].path;
+    return <Navigate to={fallback} replace />;
+  }
+
   const toastColors = {
     order: "border-[#01052a]/20 bg-white",
     kot: "border-[#01052a]/20 bg-white",
